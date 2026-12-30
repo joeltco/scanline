@@ -2,7 +2,7 @@
 <app version="1">
   <name>Scanline</name>
   <coder>Scanline contributors</coder>
-  <version>2.3.6</version>
+  <version>2.3.7</version>
   <short_description>240p games and channels</short_description>
   <long_description>A launcher that runs in 240p for CRT TVs. Launch SD games with GX emulators and WiiStation. Use A to open, B to go back, Left/Right to page and L/R or +/- for System. Optional Wii startup guide in apps/menu240/QUICKSTART.txt.</long_description>
   <no_ios_reload/>

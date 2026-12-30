@@ -1,8 +1,8 @@
-# Scanline 2.3.6 for Wii
+# Scanline 2.3.7 for Wii
 
 ## Quick start
 
-**Download only Scanline-2.3.6-SD.zip** from the release's Assets list.
+**Download only Scanline-2.3.7-SD.zip** from the release's Assets list.
 Skip GitHub's Source code (zip/tar.gz), the green Code button, the source
 ZIP and individual update files. The SD ZIP has everything for the menu.
 
@@ -73,7 +73,7 @@ and filtering off. Generic builds may lack the pause menu or return path.
 
 Open **System > Download Missing Engines** on your Wii to automatically
 download and verify cleared Wii emulator engines directly from public GitHub
-release assets (`https://github.com/joeltco/scanline/releases/download/v2.3.6/<sha256>.dol`)
+release assets (`https://github.com/joeltco/scanline/releases/download/v2.3.7/<sha256>.dol`)
 over BearSSL TLS 1.2. Every engine is SHA-256 verified before installation,
 existing files are never overwritten, and unpublished/excluded cores are
 cleanly skipped. Players supply only their own games and BIOS.
@@ -214,7 +214,7 @@ Never delete an existing forwarder. Removing the SD alone cannot undo this.
 
 - Missing icon or app? Check the SD card is selected in Homebrew Channel.
   Look for apps/menu240/boot.dol directly on the card. Move the inner
-  menu240 folder out of any Scanline-2.3.6-SD or apps/apps wrapper.
+  menu240 folder out of any Scanline-2.3.7-SD or apps/apps wrapper.
   A ZIP left unopened on the card cannot launch.
 - Menu fails to load? Keep boot.dol, factory.dol and factory.sig together
   from one release. Restore the matching set from backup if needed.
