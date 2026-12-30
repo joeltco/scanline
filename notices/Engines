@@ -1,9 +1,9 @@
-Scanline 2.3.5 • Public GitHub Wii engine downloader
+Scanline 2.3.6 • Public GitHub Wii engine downloader
 
 All 31 Wii engine destinations have exact byte sizes and SHA-256 digests
 pinned inside the signed menu (25 distinct Wii DOLs). System > Download
 Missing Engines installs missing engines directly from public GitHub
-HTTPS release assets (https://github.com/joeltco/scanline/releases/download/v2.3.5/<sha256>.dol)
+HTTPS release assets (https://github.com/joeltco/scanline/releases/download/v2.3.6/<sha256>.dol)
 with zero personal server, zero backup import, zero PC import, and zero
 user-entered URLs. Players supply only their own games and BIOS.
 

@@ -1,7 +1,7 @@
-Scanline 2.3.5 distribution inventory, 2026-12-29
+Scanline 2.3.6 distribution inventory, 2026-12-29
 
 Keep this directory and LICENSE with the launcher. Supply the complete
-Scanline-2.3.5-source.zip alongside the binaries, including on any mirror.
+Scanline-2.3.6-source.zip alongside the binaries, including on any mirror.
 Preserve access for each version offered by the updater. The source ZIP
 contains the build scripts, public verification key, launcher and loader,
 port settings, patch generator, tests and checksummed dependency sources.

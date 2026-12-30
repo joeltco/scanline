@@ -43,7 +43,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
     def do_GET(self):
-        prefix = '/joeltco/scanline/releases/download/v2.3.5/'
+        prefix = '/joeltco/scanline/releases/download/v2.3.6/'
         if self.path.startswith(prefix) and self.path.endswith('.dol'):
             asset = self.path[len(prefix):]
             digest = asset[:-4]

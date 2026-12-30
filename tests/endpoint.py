@@ -11,7 +11,7 @@ root = Path.cwd()
 assets = Path("dist")
 prefix = "/fixture/scanline/releases/"
 routes = {prefix+"latest/download/scanline.sig": "scanline.sig",
-          prefix+"download/v2.3.5/scanline.dol": "scanline.dol"}
+          prefix+"download/v2.3.6/scanline.dol": "scanline.dol"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -20,6 +20,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path in routes:
             self.send_response(302)
+            self.send_header("Content-Security-Policy", "x"*8192)
             self.send_header("Location", "https://localhost/assets/"+routes[self.path])
             self.send_header("Content-Length", "0")
             self.end_headers()
@@ -38,10 +39,10 @@ with TemporaryDirectory() as tmp:
     app = work/"sd:/apps/menu240"
     app.mkdir(parents=True)
     (app/"github.txt").write_text("fixture/scanline\n")
-    with ZipFile(assets/"Scanline-2.3.4-SD.zip") as old:
+    with ZipFile(assets/"Scanline-2.3.5-SD.zip") as old:
         for name in ("factory.sig", "factory.dol"):
             (app/name).write_bytes(old.read("apps/menu240/"+name))
-    with ZipFile(assets/"Scanline-2.3.4-source.zip") as old:
+    with ZipFile(assets/"Scanline-2.3.5-source.zip") as old:
         for name in ("update.c", "update.h"):
             (work/name).write_bytes(old.read("scanline/source/"+name))
     def run(*cmd):

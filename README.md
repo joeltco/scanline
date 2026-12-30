@@ -1,8 +1,8 @@
-# Scanline 2.3.4 for Wii
+# Scanline 2.3.6 for Wii
 
 ## Quick start
 
-**Download only Scanline-2.3.4-SD.zip** from the release's Assets list.
+**Download only Scanline-2.3.6-SD.zip** from the release's Assets list.
 Skip GitHub's Source code (zip/tar.gz), the green Code button, the source
 ZIP and individual update files. The SD ZIP has everything for the menu.
 
@@ -68,6 +68,15 @@ appearing in the list means its entry file was found. It can still need
 a program or additional data. Use compatible Wii ports with 240p output
 and filtering off. Generic builds may lack the pause menu or return path.
 
+## Download Missing Engines (public GitHub HTTPS)
+
+Open **System > Download Missing Engines** on your Wii to automatically
+download and verify cleared Wii emulator engines directly from public GitHub
+release assets (`https://github.com/joeltco/scanline/releases/download/v2.3.6/<sha256>.dol`)
+over BearSSL TLS 1.2. Every engine is SHA-256 verified before installation,
+existing files are never overwritten, and unpublished/excluded cores are
+cleanly skipped. Players supply only their own games and BIOS.
+
 Already have the matching Scanline programs on a personal SD backup?
 On a computer with Python 3.10 or later, open apps/menu240/scripts on the
 fresh card and run this command with the two paths changed to your own.
@@ -78,7 +87,6 @@ It recognizes 31 emulator and port builds and the optional Gecko helper
 by SHA-256. It copies only matching programs to empty destinations.
 It skips unknown builds and existing files. It never copies games, saves,
 settings or firmware. Keep your backup. Only use programs you may use.
-There is no bundled engine downloader or automatic engine update service.
 
 For DOS / PC FPS, place programs in apps/retroarch-pcfps. Each filename
 is the engine name below followed by _libretro_wii.dol. For example,
@@ -205,7 +213,7 @@ Never delete an existing forwarder. Removing the SD alone cannot undo this.
 
 - Missing icon or app? Check the SD card is selected in Homebrew Channel.
   Look for apps/menu240/boot.dol directly on the card. Move the inner
-  menu240 folder out of any Scanline-2.3.4-SD or apps/apps wrapper.
+  menu240 folder out of any Scanline-2.3.6-SD or apps/apps wrapper.
   A ZIP left unopened on the card cannot launch.
 - Menu fails to load? Keep boot.dol, factory.dol and factory.sig together
   from one release. Restore the matching set from backup if needed.
@@ -218,10 +226,8 @@ Keep your current installation, settings and saves. Back up the whole
 card first. Never extract a fresh install over an existing installation.
 Use a separate card to try this version if you already use menu240.
 
-This build has no online release location configured. If you see
-SET GITHUB.TXT ON SD, leave it alone and wait for a configured release.
-When available, connect the Wii to the internet, open System > Check for
-Updates and review the verified version. With default controls, press A
+Connect the Wii to the internet, open System > Check for
+Updates and review the verified version (default repository: `joeltco/scanline`). With default controls, press A
 to install or B to cancel. Keep power on and the card inserted. Restart
 only after READY - RESTART TO TRY. If verification fails, keep your
 working copy and wait for a verified update.
