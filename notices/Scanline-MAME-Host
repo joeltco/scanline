@@ -1,0 +1,45 @@
+MIT License
+
+Copyright (c) 2026 Scanline 240p Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+================================================================================
+SCANLINE-MAME-HOST — THIRD-PARTY & ENGINE LICENSE NOTICES
+================================================================================
+
+This distribution contains a standalone Nintendo Wii binary linking the
+clean-room MIT-licensed Wii libretro host (`scanline-mame-host`) with the
+static MAME 2003-Plus libretro core (`mame2003_plus_all_libretro_wii.a`,
+built from https://github.com/libretro/mame2003-plus-libretro at commit
+d8f78d701e03bb2b9bf04d19557afe12ac916a3e with split Wii driver table).
+
+ZERO GPLv3 RetroArch source code, object files, or libraries are linked into
+this binary.
+
+Distribution terms for MAME 2003-Plus:
+  - Strictly FREE OF CHARGE ($0) — selling the binary or source code is
+    prohibited under the MAME 0.78 Non-Commercial License Section II.
+  - Full corresponding source archives (`scanline-mame-host-src.tar.gz` and
+    `mame2003-plus-libretro-src.tar.gz`) are distributed alongside the binary
+    per MAME License Sections IV, VI, and VII.
+  - ROM Copyright Notice (MAME License Section III): NO arcade ROM images,
+    samples, or copyrighted game assets are included. Users must supply only
+    ROM images they are legally entitled to own and use.
+
+See `MAME_2003_PLUS_LICENSE.md` for the full MAME 0.78 Non-Commercial License.

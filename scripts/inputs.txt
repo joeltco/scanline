@@ -155,6 +155,8 @@ source/engine_list.inc
 notices/Engines
 notices/BUILDLIC.TXT
 notices/Scanline-FPS-Host
+notices/MAME_2003_PLUS_LICENSE.md
+notices/Scanline-MAME-Host
 defaults/menu240/pcfps/config/EDuke32/EDuke32.opt
 defaults/menu240/pcfps/config/NBlood/NBlood.opt
 tests/engines.c

@@ -25,7 +25,6 @@ static const char *const buildbot_allowlist[] = {
     "fbalpha2012_cps1_libretro_wii.dol",
     "fbalpha2012_cps2_libretro_wii.dol",
     "fbalpha2012_neogeo_libretro_wii.dol",
-    "mame2003_plus_libretro_wii.dol",
     "bluemsx_libretro_wii.dol",
     "genesis_plus_gx_libretro_wii.dol",
 };

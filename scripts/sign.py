@@ -19,5 +19,5 @@ if __name__=='__main__':
     assert f'"{v//10000}.{v//100%100}.{v%100}"' in h
     payload=Path('scanline.dol').read_bytes()
     Path('dist').mkdir(exist_ok=True)
-    Path('dist/scanline.sig').write_bytes(manifest(key,payload,v,'Clean-room Build-FPS + Gecko 240p + Libretro'))
+    Path('dist/scanline.sig').write_bytes(manifest(key,payload,v,'Title version + MIT MAME2003+ 31/31 engines'))
     Path('dist/scanline.dol').write_bytes(payload)

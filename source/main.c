@@ -488,6 +488,21 @@ static void title_screen(unsigned frame, bool loading)
 	sky(frame);
 	grid(frame);
 	title_rules();
+	/* Dynamic version badge strictly inside 16px CRT overscan safe area (x:16..304, y:16..224). */
+	{
+		const char *ver = UPDATE_VERSION_STR;
+		int tw = (int)strlen(ver) * 8;
+		int pw = tw + 8;
+		int ph = 12;
+		int px = 302 - pw;
+		int py = 23;
+		fill(px, py, pw, ph, C_MODAL);
+		span(px, py, pw, ink(0x9b6033));
+		span(px, py + ph - 1, pw, ink(0x5f3b28));
+		fill(px, py, 1, ph, C_LINE);
+		fill(px + pw - 1, py, 1, ph, C_LINE);
+		text(px + 4, py + 2, ver, C_GOLD, -1);
+	}
 	wordmark(frame);
 	badge();
 	text_center(119, "WII CRT CONSOLE SYSTEM", C_TEXT);

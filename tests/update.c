@@ -7,7 +7,7 @@ static unsigned char buf[MAX_DOL];
 static int fault;
 static int local(const char *path,void *dest,size_t n){
  int meta=!strcmp(path,"latest/download/scanline.sig");
- assert(meta||!strcmp(path,"download/v2.3.10/scanline.dol"));
+ assert(meta||!strcmp(path,"download/v2.3.11/scanline.dol"));
  FILE *f=fopen(meta?"new.sig":"new.dol","rb");assert(f);
  assert(fread(dest,1,n,f)==n);fclose(f);
  if(fault==(meta?1:2))((unsigned char*)dest)[32]^=1;
