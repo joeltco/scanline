@@ -17,6 +17,47 @@
 #include <time.h>
 #include <unistd.h>
 
+enum { MODE_GITHUB = 0, MODE_ARTWORK = 1, MODE_BUILDBOT = 2 };
+
+static const char *const buildbot_allowlist[] = {
+    "stella2014_libretro_wii.dol",
+    "fbalpha2012_libretro_wii.dol",
+    "fbalpha2012_cps1_libretro_wii.dol",
+    "fbalpha2012_cps2_libretro_wii.dol",
+    "fbalpha2012_neogeo_libretro_wii.dol",
+    "mame2003_plus_libretro_wii.dol",
+    "bluemsx_libretro_wii.dol",
+    "genesis_plus_gx_libretro_wii.dol",
+};
+
+static int allowed_buildbot_core(const char *core_dol) {
+  if (!core_dol || !*core_dol)
+    return 0;
+  for (size_t i = 0; i < sizeof buildbot_allowlist / sizeof *buildbot_allowlist;
+       i++)
+    if (!strcmp(core_dol, buildbot_allowlist[i]))
+      return 1;
+  return 0;
+}
+
+static int allowed_buildbot_path(const char *path) {
+  static const char prefix[] = "nightly/nintendo/wii/latest/";
+  size_t plen = sizeof prefix - 1;
+  if (strncmp(path, prefix, plen))
+    return 0;
+  const char *name = path + plen;
+  size_t nlen = strlen(name);
+  if (nlen <= 4 || strcmp(name + nlen - 4, ".zip"))
+    return 0;
+  for (size_t i = 0; i < sizeof buildbot_allowlist / sizeof *buildbot_allowlist;
+       i++) {
+    size_t clen = strlen(buildbot_allowlist[i]);
+    if (nlen == clen + 4 && !memcmp(name, buildbot_allowlist[i], clen))
+      return 1;
+  }
+  return 0;
+}
+
 static char repo[144], url[4096], location[4096], line[16384], request[4400];
 static br_ssl_client_context client;
 static br_x509_minimal_context verifier;
@@ -47,12 +88,14 @@ int github_config(void) {
          strspn(repo, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123"
                       "456789./_-") == n;
 }
-static int artwork;
+static int mode;
 static Sink sink;
 static Progress cancel;
+static unsigned *fetched_size;
 static int stopped(void) { return cancel && cancel(0); }
 static int ready(int ev) {
-  while (now() < deadline && !(artwork && art.stop) && !stopped()) {
+  while (now() < deadline && !(mode == MODE_ARTWORK && art.stop) &&
+         !stopped()) {
     struct pollsd p = {sock, ev, 0};
     int n = net_poll(&p, 1, 250);
     if (n < 0)
@@ -97,11 +140,18 @@ static int request_asset(void *data, size_t len) {
   if (!path)
     return 0;
   *path++ = 0;
-  if (artwork ? strcmp(host, "thumbnails.libretro.com")
-              : strcmp(host, "github.com") &&
-                    strcmp(host, "release-assets.githubusercontent.com") &&
-                    strcmp(host, "objects.githubusercontent.com"))
-    return 0;
+  if (mode == MODE_ARTWORK) {
+    if (strcmp(host, "thumbnails.libretro.com"))
+      return 0;
+  } else if (mode == MODE_BUILDBOT) {
+    if (strcmp(host, "buildbot.libretro.com") || !allowed_buildbot_path(path))
+      return 0;
+  } else {
+    if (strcmp(host, "github.com") &&
+        strcmp(host, "release-assets.githubusercontent.com") &&
+        strcmp(host, "objects.githubusercontent.com"))
+      return 0;
+  }
   struct hostent *h = net_gethostbyname(host);
   if (!h || h->h_length != 4 || !h->h_addr_list[0])
     return 0;
@@ -152,13 +202,13 @@ static int request_asset(void *data, size_t len) {
     return 0;
   if (strncmp(line, "HTTP/1.1 ", 9))
     return 0;
-  if ((artwork || sink) && !strncmp(line + 9, "404 ", 4))
+  if ((mode == MODE_ARTWORK || sink) && !strncmp(line + 9, "404 ", 4))
     return -1;
   int redirect = !strncmp(line + 9, "302 ", 4) ||
                  !strncmp(line + 9, "301 ", 4) || !strncmp(line + 9, "307 ", 4);
   if (!redirect && strncmp(line + 9, "200 ", 4))
     return 0;
-  if (artwork && redirect)
+  if (mode != MODE_GITHUB && redirect)
     return 0;
   location[0] = 0;
   int sized = 0;
@@ -172,6 +222,8 @@ static int request_asset(void *data, size_t len) {
       }
       if (redirect || !sized)
         return 0;
+      if (fetched_size)
+        *fetched_size = (unsigned)len;
       if (sink) {
         static unsigned char block[16384];
         while (len) {
@@ -185,7 +237,7 @@ static int request_asset(void *data, size_t len) {
       }
       if (br_sslio_read_all(&tls, data, len))
         return 0;
-      return artwork ? (int)len : 1;
+      return mode == MODE_ARTWORK ? (int)len : 1;
     }
     if (!strncasecmp(line, "Location: ", 10) && redirect) {
       if (*location || strlen(line + 10) >= sizeof location)
@@ -195,9 +247,11 @@ static int request_asset(void *data, size_t len) {
     if (!redirect && !strncasecmp(line, "Transfer-Encoding:", 18))
       return 0;
     if (!strncasecmp(line, "Content-Length:", 15) && !redirect) {
-      if (artwork) {
+      if (mode == MODE_ARTWORK || mode == MODE_BUILDBOT) {
         char *end;
-        unsigned long size = strtoul(line + 15, &end, 10);
+        if (line[15] != ' ' || line[16] < '1' || line[16] > '9')
+          return 0;
+        unsigned long size = strtoul(line + 16, &end, 10);
         if (*end || !size || size > len)
           return 0;
         len = size;
@@ -234,28 +288,58 @@ static int exchange(void *data, size_t len, unsigned timeout_ms) {
   return result;
 }
 int github_fetch(const char *asset, void *data, size_t len) {
-  if (!github_config())
+  if (mode == MODE_ARTWORK || !github_config())
     return 0;
   if (snprintf(url, sizeof url, "https://github.com/%s/releases/%s", repo,
                asset) >= (int)sizeof url)
     return 0;
+  mode = MODE_GITHUB;
+  fetched_size = NULL;
   return exchange(data, len, 75000) == 1;
 }
 
 int engine_fetch(const char *asset, unsigned size, Sink write_chunk,
                  Progress poll) {
-  if (artwork || !asset || !*asset || !github_config())
+  if (mode == MODE_ARTWORK || !asset || !*asset || !github_config())
     return ENGINE_FETCH_FAIL;
   if (snprintf(url, sizeof url,
                "https://github.com/%s/releases/download/" ENGINE_RELEASE_TAG
                "/%s",
                repo, asset) >= (int)sizeof url)
     return ENGINE_FETCH_FAIL;
+  mode = MODE_GITHUB;
   sink = write_chunk;
   cancel = poll;
+  fetched_size = NULL;
   int rc = exchange(NULL, size, 180000);
   sink = NULL;
   cancel = NULL;
+  return rc == 1 ? ENGINE_FETCH_OK
+         : rc == -1 ? ENGINE_FETCH_NOT_FOUND
+                    : ENGINE_FETCH_FAIL;
+}
+
+int engine_fetch_buildbot(const char *core_dol, unsigned max_size,
+                          unsigned *out_size, Sink write_chunk,
+                          Progress poll) {
+  if (mode == MODE_ARTWORK || !allowed_buildbot_core(core_dol) || !max_size ||
+      !out_size || !write_chunk)
+    return ENGINE_FETCH_FAIL;
+  if (snprintf(url, sizeof url,
+               "https://buildbot.libretro.com/nightly/nintendo/wii/latest/"
+               "%s.zip",
+               core_dol) >= (int)sizeof url)
+    return ENGINE_FETCH_FAIL;
+  *out_size = 0;
+  mode = MODE_BUILDBOT;
+  sink = write_chunk;
+  cancel = poll;
+  fetched_size = out_size;
+  int rc = exchange(NULL, max_size, 180000);
+  mode = MODE_GITHUB;
+  sink = NULL;
+  cancel = NULL;
+  fetched_size = NULL;
   return rc == 1 ? ENGINE_FETCH_OK
          : rc == -1 ? ENGINE_FETCH_NOT_FOUND
                     : ENGINE_FETCH_FAIL;
@@ -267,7 +351,8 @@ static int started;
 void art_disconnect(void) {
   if (started)
     net_deinit();
-  started = artwork = 0;
+  started = 0;
+  mode = MODE_GITHUB;
 }
 int art_fetch(const char *path, void *data, size_t cap) {
   if (!started) {
@@ -284,7 +369,8 @@ int art_fetch(const char *path, void *data, size_t cap) {
   if (snprintf(url, sizeof url, "https://thumbnails.libretro.com/%s", path) >=
       sizeof url)
     return 0;
-  artwork = 1;
+  mode = MODE_ARTWORK;
+  fetched_size = NULL;
   sock = -1;
   deadline = now() + 18000;
   int result = request_asset(data, cap);

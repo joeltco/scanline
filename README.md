@@ -1,8 +1,8 @@
-# Scanline 2.3.7 for Wii
+# Scanline 2.3.8 for Wii
 
 ## Quick start
 
-**Download only Scanline-2.3.7-SD.zip** from the release's Assets list.
+**Download only Scanline-2.3.8-SD.zip** from the release's Assets list.
 Skip GitHub's Source code (zip/tar.gz), the green Code button, the source
 ZIP and individual update files. The SD ZIP has everything for the menu.
 
@@ -69,14 +69,23 @@ appearing in the list means its entry file was found. It can still need
 a program or additional data. Use compatible Wii ports with 240p output
 and filtering off. Generic builds may lack the pause menu or return path.
 
-## Download Missing Engines (public GitHub HTTPS)
+## Download Missing Engines (GitHub HTTPS + Libretro Buildbot)
 
 Open **System > Download Missing Engines** on your Wii to automatically
-download and verify cleared Wii emulator engines directly from public GitHub
-release assets (`https://github.com/joeltco/scanline/releases/download/v2.3.7/<sha256>.dol`)
-over BearSSL TLS 1.2. Every engine is SHA-256 verified before installation,
-existing files are never overwritten, and unpublished/excluded cores are
-cleanly skipped. Players supply only their own games and BIOS.
+download and verify Wii emulator engines over strict BearSSL TLS 1.2:
+- **14 custom Scanline builds** download from public GitHub release assets
+  (`https://github.com/joeltco/scanline/releases/download/v2.3.8/<sha256>.dol`)
+  with exact SHA-256 pinning and Scanline's custom pause/return controls.
+- **Upstream RetroArch cores** (Arcade FBA/CPS1/CPS2/NeoGeo/MAME2003+, TATE
+  Arcade, MSX/MSX2, SMS/Game Gear, and Atari 2600) download directly at
+  runtime from `https://buildbot.libretro.com/nightly/nintendo/wii/latest/*.dol.zip`,
+  are safely extracted with ZIP path/size/CRC-32 and Wii DOL header checks,
+  receive all Scanline 240p/deflicker-off/TATE configs automatically, and use
+  stock RetroArch Wii controls. Sibling destinations (TATE Arcade, MSX2, SMS)
+  copy locally from SD so each core downloads only once.
+- Existing files are never overwritten, and excluded/unavailable cores
+  (Build-FPS cores EDuke32/NBlood/VoidSW, gecko-boot, or 404 buildbot cores)
+  are cleanly skipped. Players supply only their own games and BIOS.
 
 Already have the matching Scanline programs on a personal SD backup?
 On a computer with Python 3.10 or later, open apps/menu240/scripts on the
@@ -214,7 +223,7 @@ Never delete an existing forwarder. Removing the SD alone cannot undo this.
 
 - Missing icon or app? Check the SD card is selected in Homebrew Channel.
   Look for apps/menu240/boot.dol directly on the card. Move the inner
-  menu240 folder out of any Scanline-2.3.7-SD or apps/apps wrapper.
+  menu240 folder out of any Scanline-2.3.8-SD or apps/apps wrapper.
   A ZIP left unopened on the card cannot launch.
 - Menu fails to load? Keep boot.dol, factory.dol and factory.sig together
   from one release. Restore the matching set from backup if needed.

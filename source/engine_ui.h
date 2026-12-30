@@ -75,17 +75,30 @@ static void engine_dialog(void) {
                files == 1 ? "" : "S",
                ((confirm == 2 ? total : engines[i].size) + 1023) / 1024);
       engine_line(45, line, C_GOLD);
-      int remote = 0;
-      for (int j = 0; j < count; j++)
-        if ((confirm == 2 || j == pos) && scan.peer[ids[j]] < 0)
-          remote++;
-      engine_line(69, remote ? "PUBLIC GITHUB HTTPS" : "VERIFIED SD COPY",
+      int gh_remote = 0, bb_remote = 0;
+      for (int j = 0; j < count; j++) {
+        if ((confirm == 2 || j == pos) && scan.peer[ids[j]] < 0) {
+          if (engines[ids[j]].buildbot)
+            bb_remote++;
+          else
+            gh_remote++;
+        }
+      }
+      engine_line(69,
+                  (gh_remote && bb_remote) ? "GITHUB + LIBRETRO BUILDBOT HTTPS"
+                  : bb_remote              ? "BUILDBOT.LIBRETRO.COM HTTPS"
+                  : gh_remote              ? "PUBLIC GITHUB HTTPS"
+                                           : "VERIFIED SD COPY",
                   C_TEXT);
-      engine_line(88, "SHA-256 + CONFIGS + 240P", C_GOLD);
+      engine_line(88,
+                  (gh_remote && bb_remote) ? "240P CFG / STOCK CTRL ON LIBR"
+                  : bb_remote              ? "240P CFG / STOCK RETROARCH CTRL"
+                                           : "SHA-256 + CONFIGS + 240P",
+                  C_GOLD);
       engine_line(116, "EXISTING FILES KEPT", C_DIM);
       snprintf(line, sizeof line, "%s INSTALL    %s CANCEL", ok, back);
     } else {
-      snprintf(line, sizeof line, "%d MISSING  GITHUB HTTPS", count);
+      snprintf(line, sizeof line, "%d MISSING  GITHUB + LIBRETRO", count);
       engine_line(12, count ? line : "ALL ENGINES INSTALLED", C_GOLD);
       int page = pos / 6 * 6;
       for (int j = page; j < count && j < page + 6; j++) {
@@ -97,14 +110,25 @@ static void engine_dialog(void) {
           narrow_text(x + 6, y, ">", color);
         narrow_text(x + 16, y, engines[i].name, color);
         snprintf(line, sizeof line, "%u KIB", (engines[i].size + 1023) / 1024);
-        narrow_right(x + 144, y, line, color);
-        narrow_right(x + 193, y, scan.peer[i] >= 0 ? "SD" : "HTTPS", color);
+        narrow_right(x + 138, y, line, color);
+        narrow_right(x + 193, y,
+                     scan.peer[i] >= 0      ? "SD"
+                     : engines[i].buildbot  ? "LIBRETRO"
+                                            : "GITHUB",
+                     color);
       }
-      engine_line(118,
-                  status   ? status
-                  : !count ? "GAMES & BIOS SUPPLIED BY YOU"
-                           : "GITHUB.COM/JOELTCO/SCANLINE",
-                  C_GOLD);
+      const char *info = status;
+      if (!info) {
+        if (!count)
+          info = "GAMES & BIOS SUPPLIED BY YOU";
+        else if (scan.peer[ids[pos]] >= 0)
+          info = "LOCAL SD SIBLING COPY";
+        else if (engines[ids[pos]].buildbot)
+          info = "LIBRETRO BUILDBOT (STOCK CTRL)";
+        else
+          info = "GITHUB CUSTOM (SHA-256 PINNED)";
+      }
+      engine_line(118, info, C_GOLD);
       snprintf(line, sizeof line, "%s VERIFY CONFIGS & 240P", ok);
       engine_line(139, count ? "UP/DOWN PICK   RIGHT ALL" : line, C_TEXT);
       snprintf(line, sizeof line, "%s %s    %s BACK", ok,
@@ -159,9 +183,14 @@ static void engine_dialog(void) {
           }
           installed++;
           // A verified download also supplies any missing sibling destination.
-          for (int m = j + 1; m < count; m++)
-            if (!strcmp(engines[i].sha, engines[ids[m]].sha))
+          for (int m = j + 1; m < count; m++) {
+            const Engine *cand = engines + ids[m];
+            if ((engines[i].buildbot && cand->buildbot &&
+                 !strcmp(engines[i].buildbot, cand->buildbot)) ||
+                (!engines[i].buildbot && !cand->buildbot &&
+                 !strcmp(engines[i].sha, cand->sha)))
               scan.peer[ids[m]] = i;
+          }
         }
       }
       if (status)

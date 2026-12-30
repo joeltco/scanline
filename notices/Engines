@@ -1,11 +1,43 @@
-Scanline 2.3.7 • Public GitHub Wii engine downloader
+Scanline 2.3.8 • Public GitHub + Libretro Buildbot Wii engine downloader
 
 All 31 Wii engine destinations have exact byte sizes and SHA-256 digests
-pinned inside the signed menu (25 distinct Wii DOLs). System > Download
-Missing Engines installs missing engines directly from public GitHub
-HTTPS release assets (https://github.com/joeltco/scanline/releases/download/v2.3.7/<sha256>.dol)
-with zero personal server, zero backup import, zero PC import, and zero
-user-entered URLs. Players supply only their own games and BIOS.
+recorded inside the signed menu (25 distinct Wii DOLs). System > Download
+Missing Engines installs missing engines directly on the Wii over strict
+BearSSL TLS 1.2 with zero personal server, zero backup import, zero PC
+import, and zero user-entered URLs. Players supply only their own games
+and BIOS.
+
+Engine sources
+--------------
+1. Custom Scanline builds (14 cleared destinations):
+   Downloaded directly from public GitHub release assets at
+   https://github.com/joeltco/scanline/releases/download/v2.3.8/<sha256>.dol
+   with exact byte-size and SHA-256 verification before install:
+   ECWOLF, PRBOOM, TYRQUAKE, WIISTATION, FCEUGX, GENPLUSGX, ATARI800,
+   PROSYSTEM, HANDY, NGP, SUPERGRAFX, WONDERSWAN, SNES9XGX, VBAGX.
+   These builds include Scanline's 240p/deflicker-off support and custom
+   pause/return-to-Scanline controls.
+
+2. Upstream Libretro buildbot cores (14 destinations, 8 unique cores):
+   Downloaded directly at runtime on the Wii from
+   https://buildbot.libretro.com/nightly/nintendo/wii/latest/<core>_libretro_wii.dol.zip
+   and safely extracted from the ZIP with strict path/size/CRC-32/Wii-DOL
+   header validation:
+   STELLA2014 (Atari 2600), FBA + TATE-FBA, CPS1 + TATE-CPS1,
+   CPS2 + TATE-CPS2, NEOGEO, MAME2003+ + TATE-MAME (skipped cleanly on
+   HTTP 404 when absent from buildbot), MSX + MSX2 (blueMSX), and
+   GAMEGEAR + SMS (Genesis Plus GX).
+   Upstream buildbot cores receive all Scanline 240p, deflicker-off, and
+   TATE RetroArch configs automatically, and use stock RetroArch Wii
+   controls rather than Scanline's custom pause/return menu.
+
+3. Excluded / unpublished builds (cleanly skipped on HTTP 404):
+   Build-FPS cores (EDUKE32, NBLOOD, VOIDSW) remain excluded from public
+   GitHub hosting due to BUILDLIC/GPL-3.0 static linking incompatibility
+   and are cleanly skipped on HTTP 404 without breaking batch installs.
+   The separate Gecko helper (apps/menu240/gecko-boot.dol) contains Gecko
+   OS codehandleronly and multidol blobs without established redistribution
+   terms and is excluded from public redistribution (see notices/Video).
 
 How Download Missing Engines works
 ----------------------------------
@@ -15,27 +47,16 @@ How Download Missing Engines works
    control remaps, core options, and embedded 240p/deflicker-off GCT
    video patches (create-only; existing files are preserved).
 3. Uses verified local SD sibling copies whenever another destination on
-   the card already holds the exact matching SHA-256 (MSX/MSX2, SMS/Game
-   Gear, and the four horizontal/TATE arcade pairs).
-4. Downloads missing engines over BearSSL TLS 1.2 strictly from GitHub
-   release hosts (github.com, release-assets.githubusercontent.com,
-   objects.githubusercontent.com), retrying up to 3 times on transient
-   transfer errors with clean rollback of partial temp files.
-5. Syncs and reads back each downloaded file to verify exact size and
-   SHA-256 before performing a same-directory no-replace FAT rename.
-6. Assets not yet cleared/published on GitHub return HTTP 404 and are
-   cleanly skipped in batch installs so all cleared engines still install.
-
-License, notice, and corresponding-source summary
--------------------------------------------------
-Every published engine binary in dist/engines-stage/assets/ has verified
-license clearance, verbatim license notices, and corresponding source
-recorded in dist/engines-stage/LICENSE_MANIFEST.md. Zero uncleared
-binaries, ROMs, BIOS, or private files are published.
-
-The separate Gecko helper (apps/menu240/gecko-boot.dol) contains Gecko OS
-codehandleronly and multidol blobs without established redistribution
-terms and is excluded from public redistribution (see notices/Video).
+   the card already holds the matching core (MSX/MSX2, SMS/Game Gear, and
+   the four horizontal/TATE arcade pairs), so each core downloads once.
+4. Downloads custom engines strictly from GitHub release hosts
+   (github.com, release-assets.githubusercontent.com,
+   objects.githubusercontent.com) and upstream cores strictly from
+   allowlisted paths on buildbot.libretro.com over BearSSL TLS 1.2 with
+   full root CA verification, retrying up to 3 times with clean rollback.
+5. Syncs and reads back each downloaded/extracted DOL to verify exact
+   SHA-256 (custom builds) or ZIP CRC-32 + valid Wii DOL header + exact
+   readback hash (buildbot cores) before same-directory no-replace rename.
 
 Pinned engine destinations, byte lengths, and SHA-256 digests
 -------------------------------------------------------------

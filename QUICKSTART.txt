@@ -1,8 +1,8 @@
-Scanline 2.3.7 for Wii
+Scanline 2.3.8 for Wii
 
 Quick start
 
-Download only Scanline-2.3.7-SD.zip from the release's Assets list.
+Download only Scanline-2.3.8-SD.zip from the release's Assets list.
 Skip GitHub's Source code (zip/tar.gz), the green Code button, the source
 ZIP and individual update files. The SD ZIP has everything for the menu.
 
@@ -69,9 +69,19 @@ appearing in the list means its entry file was found. It can still need
 a program or additional data. Use compatible Wii ports with 240p output
 and filtering off. Generic builds may lack the pause menu or return path.
 
-Open System > Download Missing Engines on your Wii to install cleared
-Wii emulator engines directly from public GitHub release assets over HTTPS
-with SHA-256 verification. Players supply only their own games and BIOS.
+Open System > Download Missing Engines on your Wii to install missing
+Wii emulator engines directly over HTTPS (BearSSL TLS 1.2):
+- Our 14 custom cleared builds download from public GitHub release assets
+  (joeltco/scanline) with exact SHA-256 verification and custom pause/return
+  controls.
+- Upstream Arcade, TATE Arcade, MSX/MSX2, SMS/Game Gear, and Atari 2600
+  cores download directly from buildbot.libretro.com (.dol.zip), are safely
+  extracted and DOL-header verified, receive all Scanline 240p/deflicker-off
+  and TATE configs automatically, and use stock RetroArch Wii controls.
+- Excluded Build-FPS cores (EDuke32, NBlood, VoidSW) and unavailable
+  buildbot cores are cleanly skipped on HTTP 404.
+Existing files are never overwritten. Players supply only their own games
+and BIOS.
 
 Already have the matching Scanline programs on a personal SD backup?
 On a computer with Python 3.10 or later, open apps/menu240/scripts on the
@@ -209,7 +219,7 @@ If something looks wrong
 
 - Missing icon or app? Check the SD card is selected in Homebrew Channel.
   Look for apps/menu240/boot.dol directly on the card. Move the inner
-  menu240 folder out of any Scanline-2.3.7-SD or apps/apps wrapper.
+  menu240 folder out of any Scanline-2.3.8-SD or apps/apps wrapper.
   A ZIP left unopened on the card cannot launch.
 - Menu fails to load? Keep boot.dol, factory.dol and factory.sig together
   from one release. Restore the matching set from backup if needed.
