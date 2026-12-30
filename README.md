@@ -1,8 +1,8 @@
-# Scanline 2.3.4 for Wii
+# Scanline 2.3.5 for Wii (local development build)
 
 ## Quick start
 
-**Download only Scanline-2.3.4-SD.zip** from the release's Assets list.
+**Use the local Scanline-2.3.5-SD.zip**.
 Skip GitHub's Source code (zip/tar.gz), the green Code button, the source
 ZIP and individual update files. The SD ZIP has everything for the menu.
 
@@ -74,11 +74,18 @@ fresh card and run this command with the two paths changed to your own.
 
     python3 import_ports.py "/path/to/backup" "/path/to/new/card"
 
-It recognizes 31 emulator and port builds and the optional Gecko helper
+It recognizes 31 engine locations (25 unique builds) and the optional Gecko helper
 by SHA-256. It copies only matching programs to empty destinations.
 It skips unknown builds and existing files. It never copies games, saves,
 settings or firmware. Keep your backup. Only use programs you may use.
-There is no bundled engine downloader or automatic engine update service.
+
+On Wii, open System > Download Missing Engines. No public source has
+been verified for these exact builds. Without your own HTTPS backup,
+only matching duplicates already on SD can be restored. The first six
+rows on an empty card are the FPS ports. N/A means unavailable. Choose
+one with Up/Down or press Right for all available, then review and
+confirm. Back cancels. Retry by selecting again. No existing file is
+replaced. See apps/menu240/notices/Engines for setup, hashes and terms.
 
 For DOS / PC FPS, place programs in apps/retroarch-pcfps. Each filename
 is the engine name below followed by _libretro_wii.dol. For example,
@@ -205,7 +212,7 @@ Never delete an existing forwarder. Removing the SD alone cannot undo this.
 
 - Missing icon or app? Check the SD card is selected in Homebrew Channel.
   Look for apps/menu240/boot.dol directly on the card. Move the inner
-  menu240 folder out of any Scanline-2.3.4-SD or apps/apps wrapper.
+  menu240 folder out of any Scanline-2.3.5-SD or apps/apps wrapper.
   A ZIP left unopened on the card cannot launch.
 - Menu fails to load? Keep boot.dol, factory.dol and factory.sig together
   from one release. Restore the matching set from backup if needed.
@@ -218,9 +225,9 @@ Keep your current installation, settings and saves. Back up the whole
 card first. Never extract a fresh install over an existing installation.
 Use a separate card to try this version if you already use menu240.
 
-This build has no online release location configured. If you see
-SET GITHUB.TXT ON SD, leave it alone and wait for a configured release.
-When available, connect the Wii to the internet, open System > Check for
+The development build checks joeltco/scanline on request. The original
+2.3.4 SD package lacks this fix. See support/README.md in the source.
+Connect the Wii to the internet, open System > Check for
 Updates and review the verified version. With default controls, press A
 to install or B to cancel. Keep power on and the card inserted. Restart
 only after READY - RESTART TO TRY. If verification fails, keep your
@@ -232,6 +239,13 @@ the previous signed version. Never edit slot files. The updater changes
 the menu and supplies missing defaults. It leaves the original loader,
 Homebrew Channel metadata, external programs and existing files in place.
 Check the running version inside Scanline. The channel label may be older.
+
+System > Crash Report previews the latest menu crash locally. Reporting
+starts off. In a configured build, press Right to enable once, Left to
+disable, then use the displayed confirm or back button. Only the build,
+exception and displayed code addresses go to Joel over HTTPS. The server
+sees your IP in transit. Raw logs remain on SD. Nothing retries itself.
+This development build has no reporting host configured.
 
 ## Package contents
 
@@ -267,10 +281,12 @@ Verify with `cd dist && sha256sum -c SHA256SUMS`. The two update assets
 remain scanline.dol and scanline.sig. The signature covers the embedded
 codes. The SD copies are compared against those bytes before each launch.
 
-The 2.3.3 updater accepts the signed 2.3.4 trial using local files.
+The 2.3.4 update logic accepts the signed 2.3.5 trial over loopback TLS
+using the revised HTTP client. Run python3 tests/engines.py for the
+synthetic backup test or add an owned full backup path for real DOLs.
 Host tests cover interruption, rollback, PIN handling, FPS discovery,
 arcade folders, settings preservation and all three video lists.
-The online endpoint is unconfigured. No physical CRT measurement is
+The crash endpoint is unconfigured. No physical CRT measurement is
 claimed. Game tests require separately supplied ports and game data.
 
 The optional integration test `bash tests/art.sh` uses the extracted
@@ -282,35 +298,36 @@ only on request. The bundled catalog contains name fingerprints from
 public libretro-thumbnails Git trees. See scripts/art_index.py for the
 input format and source/catalog.h for revisions.
 
-### Maintainer procedure for 2.3.4
+### Local maintainer procedure for 2.3.5
+
+For current work see [support and hosting](support/README.md). Never
+sign this development tree with a previously published version.
 
 Use a clean checkout. Run the following locally with the protected
 P-256 key matching release.pub. Keep the key outside any build or CI
 workspace. The script makes no release or repository changes on GitHub.
 
-    CRASH_BUILD=scanline-1798589943886632304 bash scripts/release.sh /path/to/private-key
+    CRASH_BUILD=scanline-1798593126142329774 bash scripts/release.sh /path/to/private-key
     python3 tests/endpoint.py
 
 The build identifier above reproduces this release only. For a new
 binary use a fresh identifier, increase the version and BUILD_ID, and
 update metadata, asset names, signature note and tests together.
 Retain the ELF privately for decoding sd:/crashlogs. The endpoint test
-requires OpenSSL, the two prior 2.3.3 ZIPs in dist, and the host tests'
+requires OpenSSL, the two prior 2.3.4 ZIPs in dist, and the host tests'
 BearSSL build. It uses a temporary loopback TLS certificate and a mock
 release redirect. No GitHub credentials or external server are involved.
 
-After owner approval, use a public stable release tagged v2.3.4. Keep
-Scanline-2.3.4-source.zip with Scanline-2.3.4-SD.zip, SHA256SUMS,
+After owner approval, use a public stable release tagged v2.3.5. Keep
+Scanline-2.3.5-source.zip with Scanline-2.3.5-SD.zip, SHA256SUMS,
 scanline.sig and scanline.dol. See notices/Distribution. Never replace
 an existing version's payload. Before enabling the endpoint, compare
 anonymous downloads at both paths against the local signed pair.
 
     https://github.com/OWNER/REPO/releases/latest/download/scanline.sig
-    https://github.com/OWNER/REPO/releases/download/v2.3.4/scanline.dol
+    https://github.com/OWNER/REPO/releases/download/v2.3.5/scanline.dol
 
-Only after verifying the approved destination, put its OWNER/REPO on
-one line in apps/menu240/github.txt on the card. Do not include a URL,
-token or password. For new installations include that same text file
-in the approved SD distribution and rerun archive and installation
-checks. Verify an update from a previous release on a spare card before
-advertising live updates. No repository is selected in this package.
+The published 2.3.4 package did not include a repository. New builds
+default to joeltco/scanline. An optional apps/menu240/github.txt override
+takes one OWNER/REPO line without credentials. Verify a trial and recovery
+on a spare card before advertising support.

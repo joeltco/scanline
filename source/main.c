@@ -40,6 +40,7 @@
 #include "video_codes.h"
 #include <bearssl.h>
 #include "update.h"
+#include "report.h"
 #define SELF_DIR "menu240"
 
 /* ------------------------------------------------------------------ video */
@@ -769,7 +770,7 @@ static void wait_for_start(void)
 /* ------------------------------------------------------------------ entries */
 
 
-enum { A_ART = -1, A_LIBRARY, A_FOLDER, A_GAME, A_WARE, A_WIIMENU, A_HBC, A_MUSIC, A_PADLAYOUT, A_TRIGGER, A_MENUSWAP, A_WIILINK, A_CHANGEPIN, A_REBOOT, A_POWEROFF, A_UPDATE };
+enum { A_ART = -1, A_LIBRARY, A_FOLDER, A_GAME, A_WARE, A_WIIMENU, A_HBC, A_MUSIC, A_PADLAYOUT, A_TRIGGER, A_MENUSWAP, A_WIILINK, A_CHANGEPIN, A_REBOOT, A_POWEROFF, A_UPDATE, A_REPORT, A_ENGINES };
 
 typedef struct {
 	char name[192];
@@ -935,7 +936,9 @@ static void build_system_tab(void)
 		{ "PAUSE TRIGGER",    "IN-GAME PAUSE TRIGGER",            A_TRIGGER },
 		{ "MENU A/B",         "SWAP OK AND BACK IN MENUS",        A_MENUSWAP },
 		{ "WIILINK",          "WIRELESS SD ACCESS",               A_WIILINK },
+		{ "CRASH REPORT",      "PREVIEW ONLY BY DEFAULT", A_REPORT },
 		{ "CHECK FOR UPDATES", "SIGNED GITHUB RELEASES", A_UPDATE },
+		{ "DOWNLOAD MISSING ENGINES", "VERIFIED WII BUILDS ONLY", A_ENGINES },
 		{ "DOWNLOAD MISSING THUMBNAILS", "GET TITLE AND GAMEPLAY ART", A_ART },
 #endif
 		{ "CHANGE PIN",       "CHANGE 4-DIGIT SECURITY PIN",      A_CHANGEPIN },
@@ -1463,8 +1466,8 @@ static void draw_system_deck(bool tate)
 	const int lx1 = tate ? TU1 : 192;
 	const int lw  = lx1 - lx0;
 	const int xr  = lx1 - 4;
-	const int rule_y = tate ? 189 : 193;
-	const int sec_gap = tate ? 2 : 3;
+	const int rule_y = tate ? 192 : 193;
+	const int sec_gap = tate ? 1 : 3;
 	static const char *const sec_names[3] = { "SETTINGS", "CONSOLE", "POWER" };
 	static const int sec_colors[3] = { C_GOLD, C_GOLD, C_ORANGE };
 	int cur_sec = -1;
@@ -1478,13 +1481,13 @@ static void draw_system_deck(bool tate)
 			narrow_text(lx0, y, sec_names[sec], sec_colors[sec]);
 			int hx = lx0 + narrow_width(sec_names[sec]) + 5;
 			fill(hx, y + 3, lx1 - hx, 1, C_SUBLINE);
-			y += 10;
+			y += 9;
 		}
 		bool sel = (i == l->sel);
 		bool is_poweroff = (e->action == A_POWEROFF);
 		bool is_reboot = (e->action == A_REBOOT);
 		bool is_armed = (power_arm_action == e->action && power_arm_timer > 0);
-		int pitch = 10;
+		int pitch = 9;
 		int hl_y = y - 2;
 		int hl_bg = C_BG;
 		if (sel) {
@@ -1493,7 +1496,7 @@ static void draw_system_deck(bool tate)
 			fill(lx0 + 2, hl_y, lw - 2, pitch, hl_bg);
 		}
 		int name_c = sel ? C_SELTXT : C_TEXT;
-		if (e->action==A_ART) narrow_text(lx0+5,y,e->name,name_c);
+		if (e->action==A_ART || e->action==A_ENGINES) narrow_text(lx0+5,y,e->name,name_c);
 		else text(lx0 + 5, y, e->name, name_c, 18);
 
 		/* Right-aligned crisp values, LEDs, arrows, or icons */
@@ -1563,7 +1566,7 @@ static void draw_system_deck(bool tate)
 	/* List bottom rule, hint, and counter */
 	fill(lx0, rule_y, lw, 1, C_LINE);
 	if (item) {
-		int hy = rule_y + (tate ? 4 : 5);
+		int hy = rule_y + (tate ? 3 : 5);
 		char cnt[16];
 		snprintf(cnt, sizeof(cnt), "%d/%d", l->sel + 1, l->n);
 		text_right(lx1, hy, cnt, C_DIM);
@@ -1657,6 +1660,8 @@ static void draw_system_deck(bool tate)
 	else if (act == A_PADLAYOUT) ctitle = "USB MAP";
 	else if (act == A_TRIGGER)   ctitle = "TRIGGER";
 	else if (act == A_MENUSWAP)  ctitle = "NAV";
+	else if (act == A_ENGINES)   ctitle = "ENGINES";
+	else if (act == A_REPORT)    ctitle = "PRIVACY";
 	else if (act == A_UPDATE)    ctitle = "UPDATES";
 	else if (act == A_ART)       ctitle = "THUMBNAILS";
 	else if (act == A_WIILINK)   ctitle = "WIILINK";
@@ -1731,6 +1736,14 @@ static void draw_system_deck(bool tate)
 		draw_tri_left(ax, cy + 69, C_GOLD);
 		draw_tri_right(ax + 5, cy + 69, C_GOLD);
 		narrow_text(ax + 12, cy + 68, "TO SWAP", C_GOLD);
+	} else if (act == A_ENGINES) {
+        narrow_center_in(cx,cw,cy+15,"SCAN SD",C_GREEN);
+        narrow_center_in(cx,cw,cy+34,"SHA-256",C_TEXT);
+        narrow_center_in(cx,cw,cy+55,"NO GAMES",C_GOLD);
+    } else if (act == A_REPORT) {
+		narrow_center_in(cx,cw,cy+15,"OFF",C_GREEN);
+		narrow_center_in(cx,cw,cy+34,"LATEST LOG",C_TEXT);
+		narrow_center_in(cx,cw,cy+55,"PREVIEW",C_GOLD);
 	} else if (act == A_UPDATE) {
 		narrow_center_in(cx, cw, cy + 15, "V" VERSION, C_GREEN);
 		narrow_center_in(cx, cw, cy + 34, "GITHUB", C_TEXT);
@@ -2830,11 +2843,11 @@ static void check_updates(void)
 			int released = 0;
 			result = "UPDATE CANCELLED";
 			while (!power_req && !reset_req) {
-				update_card(label, &r, "A INSTALL     B CANCEL");
+				update_card(label, &r, pad_lay[4] ? "B INSTALL     A CANCEL" : "A INSTALL     B CANCEL");
 				int keys = read_held() & (K_A|K_B);
 				if (!keys) { if (released < 3) released++; continue; }
 				if (released < 3) { released = 0; continue; }
-				if (keys == (pad_lay[4] ? K_B : K_A)) {
+				if (keys == K_A && !power_req && !reset_req) {
 					struct statvfs st;
 					update_card("INSTALLING", NULL, "KEEP POWER ON");
 					result = "SD SPACE UNKNOWN";
@@ -2862,9 +2875,13 @@ static void check_updates(void)
 }
 
 #include "art_ui.h"
+#include "report_ui.h"
+#include "engine_ui.h"
 static void do_action(entry_t *e)
 {
 #if !defined(FORWARDER) && !defined(GECKO_BOOT)
+    if (e->action == A_ENGINES) { engine_dialog(); return; }
+    if (e->action == A_REPORT) { report_dialog(); return; }
     if (e->action == A_ART) { art_dialog(); return; }
 #endif
 	if (e->action == A_UPDATE) { check_updates(); return; }

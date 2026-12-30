@@ -25,7 +25,7 @@ for name in Path('scripts/inputs.txt').read_text().splitlines():
                     check(item.name, archive.extractfile(item).read())
     source['scanline/'+name] = path.read_bytes()
 sd = {'apps/menu240/'+n: data for k,data in source.items()
-      if (n:=k.removeprefix('scanline/')) in ('scripts/import_ports.py','scripts/check_bios.py','LICENSE','icon.png','meta.xml','QUICKSTART.txt')
+      if (n:=k.removeprefix('scanline/')) in ('scripts/import_ports.py','scripts/engines.py','scripts/check_bios.py','LICENSE','icon.png','meta.xml','QUICKSTART.txt')
       or n.startswith('notices/')}
 for src,dest in [('boot.dol','boot.dol'),('dist/scanline.dol','factory.dol'),('dist/scanline.sig','factory.sig')]:
     sd['apps/menu240/'+dest] = Path(src).read_bytes()
@@ -35,7 +35,7 @@ sd.update(defaults())
 sd.update({d+"/":b"" for d in folders()})
 artifacts = [Path('dist/scanline.dol'),Path('dist/scanline.sig')]
 for kind, files in [('source',source), ('SD',sd)]:
-    path = Path(f'dist/Scanline-2.3.4-{kind}.zip')
+    path = Path(f'dist/Scanline-2.3.5-{kind}.zip')
     with zipfile.ZipFile(path,'w',zipfile.ZIP_DEFLATED) as z:
         for name,data in files.items():
             check(name,data)
