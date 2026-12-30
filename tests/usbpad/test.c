@@ -92,7 +92,11 @@ int main(void) {
 	memset(&p, 0, sizeof p);
 	{ u8 r[20] = {0x00,0x14,0x01,0x10}; memcpy(p.report,r,20); p.report_len=20; CHECK("X360 up + A", map_x360(&p), USBPAD_UP|USBPAD_A); }
 	{ u8 r[20] = {0x00,0x14,0x00,0x02}; memcpy(p.report,r,20); p.report_len=20; CHECK("X360 RB -> tab R", map_x360(&p), USBPAD_TABR); }
+	{ u8 r[20] = {0x00,0x14,0x20,0x00}; memcpy(p.report,r,20); p.report_len=20; CHECK("X360 Back -> select", map_x360(&p), USBPAD_SELECT); }
+	{ u8 r[20] = {0x00,0x14,0x10,0x00}; memcpy(p.report,r,20); p.report_len=20; CHECK("X360 Start -> start", map_x360(&p), USBPAD_START); }
 	{ u8 r[49] = {0x01,0x00,0x40,0x40}; memcpy(p.report,r,49); p.report_len=49; CHECK("DS3 down + cross", map_ds3(&p), USBPAD_DOWN|USBPAD_A); }
+	{ u8 r[49] = {0x01,0x00,0x01,0x00}; memcpy(p.report,r,49); p.report_len=49; CHECK("DS3 Select -> select", map_ds3(&p), USBPAD_SELECT); }
+	{ u8 r[49] = {0x01,0x00,0x08,0x00}; memcpy(p.report,r,49); p.report_len=49; CHECK("DS3 Start -> start", map_ds3(&p), USBPAD_START); }
 	pads[0] = p; pads[0].used = 1; pads[0].kind = KIND_DS3;
 	pads[0].report[2] = 0; pads[0].report[3] = 0x90;
 	CHECK("Title sees DS3 triangle and square", usbpad_buttons(0), 0x9000);
@@ -183,6 +187,16 @@ int main(void) {
 		gbuf[10] = 0x00; gbuf[11] = 0x80; /* left stick X = -32768 -> LEFT */
 		read_cb(18, &gp);
 		CHECK("XBOne GIP B + RB + stick left", map_xbone(&gp), USBPAD_B|USBPAD_TABR|USBPAD_LEFT);
+		memset(gbuf, 0, sizeof gbuf);
+		gbuf[0] = 0x20; gbuf[4] = 0x08; /* View -> SELECT */
+		read_cb(18, &gp);
+		CHECK("XBOne GIP View -> select", map_xbone(&gp), USBPAD_SELECT);
+		gbuf[0] = 0x20; gbuf[4] = 0x04; /* Menu -> START */
+		read_cb(18, &gp);
+		CHECK("XBOne GIP Menu -> start", map_xbone(&gp), USBPAD_START);
+		gbuf[0] = 0x20; gbuf[4] = 0x20; gbuf[5] = 0x20;
+		gbuf[10] = 0x00; gbuf[11] = 0x80;
+		read_cb(18, &gp);
 		gbuf[0] = 0x07; gbuf[4] = 0x01; /* Guide down */
 		read_cb(6, &gp);
 		CHECK("XBOne GIP Guide adds HOME", map_xbone(&gp) & USBPAD_HOME, USBPAD_HOME);
@@ -191,6 +205,28 @@ int main(void) {
 		gbuf[0] = 0x07; gbuf[4] = 0x00; /* Guide up */
 		read_cb(6, &gp);
 		CHECK("XBOne GIP Guide release clears HOME", map_xbone(&gp) & USBPAD_HOME, 0);
+	}
+	/* Extra buttons (X/Square, Y/Triangle) via usbpad_extra() for Game Action Popup */
+	{
+		memset(pads, 0, sizeof pads);
+		pads[0].used = 1; pads[0].kind = KIND_X360; pads[0].report_len = 20;
+		pads[0].report[0] = 0x00; pads[0].report[1] = 0x14;
+		CHECK("X360 neutral extra=0", usbpad_extra(), 0);
+		pads[0].report[3] = 0x40;
+		CHECK("X360 X -> USBPAD_X", usbpad_extra(), USBPAD_X);
+		pads[0].report[3] = 0x80;
+		CHECK("X360 Y -> USBPAD_Y", usbpad_extra(), USBPAD_Y);
+		pads[0].kind = KIND_XBONE; pads[0].report_len = 18;
+		memset(pads[0].report, 0, sizeof pads[0].report);
+		pads[0].report[0] = 0x20; pads[0].report[4] = 0x40;
+		CHECK("XBOne X -> USBPAD_X", usbpad_extra(), USBPAD_X);
+		pads[0].kind = KIND_DS3; pads[0].report_len = 49;
+		memset(pads[0].report, 0, sizeof pads[0].report);
+		pads[0].report[0] = 0x01; pads[0].report[3] = 0x80;
+		CHECK("DS3 Square -> USBPAD_X", usbpad_extra(), USBPAD_X);
+		pads[0].report[3] = 0x10;
+		CHECK("DS3 Triangle -> USBPAD_Y", usbpad_extra(), USBPAD_Y);
+		memset(pads, 0, sizeof pads);
 	}
 	printf(fails ? "\n%d FAILED\n" : "\nALL PASS\n", fails);
 	return fails != 0;

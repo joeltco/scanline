@@ -17,7 +17,7 @@ def folders():
                     path = line.split('sd:/')[1].rstrip('"')
                     if not path.endswith('.cfg'):
                         dirs.add(path)
-    dirs.update("roms/"+s for s in "a2600 a5200 a7800 gamegear lynx msx msx2 ngp/Color ngp/Mono pce sgx sms wsc".split())
+    dirs.update("roms/"+s for s in "a2600 a5200 a7800 gamegear lynx msx msx2 nes ngp/Color ngp/Mono pce sgx sms wsc".split())
     dirs.update("patches/"+s for s in "nes fds snes gb gbc gba genesis sms gamegear pce sgx ngp ngpc wsc a2600 a5200 a7800 lynx msx msx2".split())
     dirs.update("roms/arcade/"+prefix+s for prefix in ("","TATE/") for s in ("classic","cps1","cps2","mame"))
     dirs.update("roms/arcade/neogeo fceugx/roms/NES fceugx/roms/FDS snes9xgx/roms vbagx/roms/GB vbagx/roms/GBC/Licensed vbagx/roms/GBA wiisxrx/isos".split())

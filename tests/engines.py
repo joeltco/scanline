@@ -87,7 +87,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         global bb_downloads
-        gh_prefix = '/joeltco/scanline/releases/download/v2.3.12/'
+        gh_prefix = '/joeltco/scanline/releases/download/v2.4.0/'
         bb_prefix = '/nightly/nintendo/wii/latest/'
 
         if self.path.startswith(gh_prefix) and self.path.endswith('.dol'):
@@ -209,8 +209,8 @@ with TemporaryDirectory() as tmp:
             assert next(bb_faults, 'DONE') == 'DONE'
             # Every buildbot destination downloaded once during loop (step 7 installs without
             # UI sibling propagation, then step 8 removes 6 siblings and copies all 6 offline
-            # with zero extra HTTP requests -> total == 12).
-            assert bb_downloads == 12, f'expected 12 buildbot fetches (0 during offline peer copy), got {bb_downloads}'
+            # with zero extra HTTP requests -> total == 5 buildbot cores: STELLA2014, MSX, MSX2, GAMEGEAR, SMS).
+            assert bb_downloads == 5, f'expected 5 buildbot fetches (0 during offline peer copy), got {bb_downloads}'
             for p, expected in by_path.items():
                 assert (sd / p).read_bytes() == expected, p
             assert all((sd / p).read_bytes() == b'user-protected-data' for p in protected)
@@ -261,7 +261,7 @@ int main(void) {
     br_sslio_context io;
     br_sslio_init(&io, &sc.eng, rcb, NULL, wcb, NULL);
     const char *req = "HEAD /nightly/nintendo/wii/latest/stella2014_libretro_wii.dol.zip HTTP/1.1\r\n"
-                      "Host: buildbot.libretro.com\r\nUser-Agent: Scanline/2.3.12\r\n"
+                      "Host: buildbot.libretro.com\r\nUser-Agent: Scanline/2.4.0\r\n"
                       "Accept-Encoding: identity\r\nConnection: close\r\n\r\n";
     if (br_sslio_write_all(&io, req, strlen(req)) < 0 || br_sslio_flush(&io) < 0) {
         fprintf(stderr, "BearSSL TLS error: %d\n", br_ssl_engine_last_error(&sc.eng));

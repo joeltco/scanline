@@ -22,13 +22,13 @@ Keep official base ROMs in their console folders; loose [hack] or
 (Hack) pre-patched files are hidden from the main list by default.
 
 ROM Patches (Mods)         patches/<system>/               .ips .bps
-Supply your own translation or mod .ips/.bps patches (<= 4 MB; zero
-bundled patches). There are no separate Translations ROM folders; put
-translation patches in patches/<system>/ (such as patches/nes,
-patches/fds or patches/gbc), then select the official base game with
-[A] (when matching patches exist) or [1]/[X] manually and open MODS
-to soft-patch in memory / isolated cache (menu240/modcache/) without
-altering official ROMs.
+Supply your own translation or mod .ips/.bps patches (<= 4 MB offline,
+<= 256 KB online relay; zero bundled patches). There are no separate
+Translations ROM folders; put translation patches in patches/<system>/
+(such as patches/nes, patches/fds or patches/gbc), then select the
+official base game with [A] (when matching patches exist) or [1]/[X]
+manually and open MODS to soft-patch in memory / isolated cache
+(menu240/modcache/) without altering official ROMs.
 Supported system folders:  patches/nes, patches/fds, patches/snes,
                            patches/gb, patches/gbc, patches/gba,
                            patches/genesis, patches/sms,
@@ -44,8 +44,11 @@ Two clean per-game naming conventions are auto-matched to each title:
                            patches/snes/Super Mario World [Co-op].ips
                            patches/genesis/Sonic The Hedgehog 2 [Co-op].bps
 Any other .ips/.bps in patches/<system>/ is reachable via BROWSE ALL.
-SNES copier headers (512 bytes) and Genesis SMD headers/interleaving
-are normalized automatically before soft-patching.
+For NES (FCEUGX), SNES (SNES9XGX), and Genesis (GenPlusGX) netplay,
+PLAY ONLINE (or [+] inside MODS) hosts classic or modded rooms with
+verified SHA-256 soft-patching. SNES ROM SHA-256 strips optional
+512-byte copier headers automatically; Genesis ROM SHA-256 strips
+512-byte SMD headers and deinterleaves 16 KB blocks matching GenPlusGX.
 
 Under roms/                Folder and example formats
 Game Gear                  gamegear (.gg, .sms, .zip), GGMS-192 and

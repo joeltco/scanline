@@ -21,10 +21,6 @@ enum { MODE_GITHUB = 0, MODE_ARTWORK = 1, MODE_BUILDBOT = 2 };
 
 static const char *const buildbot_allowlist[] = {
     "stella2014_libretro_wii.dol",
-    "fbalpha2012_libretro_wii.dol",
-    "fbalpha2012_cps1_libretro_wii.dol",
-    "fbalpha2012_cps2_libretro_wii.dol",
-    "fbalpha2012_neogeo_libretro_wii.dol",
     "bluemsx_libretro_wii.dol",
     "genesis_plus_gx_libretro_wii.dol",
 };
@@ -376,4 +372,10 @@ int art_fetch(const char *path, void *data, size_t cap) {
   if (sock >= 0)
     net_close(sock);
   return result;
+}
+
+const br_x509_trust_anchor *scanline_trust_anchors(size_t *count_out) {
+  if (count_out)
+    *count_out = sizeof roots / sizeof *roots;
+  return roots;
 }

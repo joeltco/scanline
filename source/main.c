@@ -802,7 +802,7 @@ static void wait_for_start(bool from_menu)
 /* ------------------------------------------------------------------ entries */
 
 
-enum { A_ART = -1, A_LIBRARY, A_FOLDER, A_GAME, A_WARE, A_WIIMENU, A_HBC, A_MUSIC, A_PADLAYOUT, A_TRIGGER, A_MENUSWAP, A_WIILINK, A_CHANGEPIN, A_REBOOT, A_POWEROFF, A_UPDATE, A_ENGINES };
+enum { A_ART = -1, A_LIBRARY, A_FOLDER, A_GAME, A_WARE, A_ONLINE, A_WIIMENU, A_HBC, A_MUSIC, A_PADLAYOUT, A_TRIGGER, A_MENUSWAP, A_WIILINK, A_CHANGEPIN, A_REBOOT, A_POWEROFF, A_UPDATE, A_ENGINES };
 
 typedef struct {
 	char name[192];
@@ -820,6 +820,7 @@ typedef struct { entry_t *e; int n, cap, sel, top; } list_t;
  * so ROM directories, FAT tables, and BGM streams never evict each other. */
 unsigned g_dvmDefaultCachePages = 16;
 #endif
+
 static list_t lists[T_COUNT];
 static rail_t game_rail;
 static int library = -1, active_folder;
@@ -892,6 +893,18 @@ static void games(int core, int folder, bool restoring)
 	active_folder = folder;
 	l->n = l->sel = l->top = 0;
 	if (core < 0) {
+#if !defined(FORWARDER) && !defined(GECKO_BOOT)
+		{
+			entry_t *e = add_entry(l);
+			if (e) {
+				e->action = A_ONLINE;
+				strcpy(e->name, "SCANLINE ONLINE");
+				strcpy(e->tag, "NET");
+				e->tag_color = C_GREEN;
+				strcpy(e->detail, "NES / SNES / GENESIS / ARCADE NETPLAY");
+			}
+		}
+#endif
 		for (int i=0; i<ROOT_LIBRARIES; i++) {
 			int id = game_order[i];
 			entry_t *e = add_entry(l);
@@ -906,7 +919,7 @@ static void games(int core, int folder, bool restoring)
 			else if (id == HOMEBREW) strcpy(e->detail, "NATIVE WII HOMEBREW GAMES");
 			else if (folder_name(id, 1)) strcpy(e->detail, "BROWSE GAMES AND FOLDERS");
 			else strcpy(e->detail, systems[id].root);
-			if (id == previous) l->sel = i;
+			if (id == previous) l->sel = l->n - 1;
 		}
 	} else if (core == WIIWARE) {
 		for (unsigned i=0; i<WARE_COUNT; i++) {
@@ -918,6 +931,28 @@ static void games(int core, int folder, bool restoring)
 		if (!restoring && (core != ARCADE || folder))
 			splash("READING GAMES", folder ? folder_name(core, folder) : systems[core].name);
 		if (!folder) {
+#if !defined(FORWARDER) && !defined(GECKO_BOOT)
+			if (core == NES || core == SNES || core == GENESIS ||
+			    core == ARCADE || core == ARCADE_TATE) {
+				entry_t *e = add_entry(l);
+				if (e) {
+					e->action = A_ONLINE;
+					strcpy(e->name, "[PLAY ONLINE]");
+					strcpy(e->tag, "NET");
+					e->tag_color = C_GREEN;
+					if (core == ARCADE_TATE)
+						strcpy(e->detail, "TATE VERTICAL NETPLAY LOBBIES");
+					else if (core == ARCADE)
+						strcpy(e->detail, "ARCADE NETPLAY LOBBIES");
+					else if (core == GENESIS)
+						strcpy(e->detail, "GENESIS NETPLAY LOBBIES  GENPLUS-GX");
+					else if (core == SNES)
+						strcpy(e->detail, "SNES NETPLAY LOBBIES  SNES9XGX");
+					else
+						strcpy(e->detail, "NES NETPLAY LOBBIES  FCEUGX");
+				}
+			}
+#endif
 			for (int i=1; folder_name(core, i); ++i) {
 				entry_t *e = add_entry(l);
 				if (!e) break;
@@ -2977,12 +3012,13 @@ static int engine_ensure_support(void)
 }
 #include "engine_ui.h"
 #endif
-#include "mod_wii.h"
+#include "online_wii.h"
 static void do_action(entry_t *e)
 {
 #if !defined(FORWARDER) && !defined(GECKO_BOOT)
     if (e->action == A_ENGINES) { engine_dialog(); return; }
     if (e->action == A_ART) { art_dialog(); return; }
+    if (e->action == A_ONLINE) { run_online_menu(NULL, false, NULL); return; }
 #endif
 	if (e->action == A_UPDATE) { check_updates(); return; }
 	if (e->action == A_LIBRARY) { games(e->tid, 0, false); return; }
@@ -3214,10 +3250,15 @@ int main(int argc, char **argv)
 	show_title = !resume;
 #endif
 	if (show_title) {
-		bgm_allowed = false;
-		bgm_stop();
-		SYS_Report("menu240: title enter bgm=%d\n", bgm_is_playing());
-		wait_for_start(false);
+#if !defined(FORWARDER) && !defined(GECKO_BOOT)
+		if (!maybe_run_online_showcase())
+#endif
+		{
+			bgm_allowed = false;
+			bgm_stop();
+			SYS_Report("menu240: title enter bgm=%d\n", bgm_is_playing());
+			wait_for_start(false);
+		}
 		if (!resume && sd_ok && !power_req && !reset_req) tab = T_GAMES;
 	}
 #endif

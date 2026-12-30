@@ -22,3 +22,6 @@ github.txt
 /source/trust.h
 !/defaults/**/*.cfg
 /source/fps_defaults.h
+
+dist-v2.4.0/
+tests/dolphin-captures/

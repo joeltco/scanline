@@ -10,22 +10,18 @@ TATE-CPS1 TATE-CPS2 TATE-FBA TATE-MAME
 CPS1 CPS2 FBA NeoGeo MAME2003+
 GameGear Handy MSX MSX2 NGP SuperGrafx SMS WonderSwan Snes9xGX VBAGX""".upper().split()
 sizes = [10883040,3192608,3082720,12021472,10026400,3087008,
-         3062368,4433824,4451872,10795584,9897600,9346144,
-         11276736,11109856,20609984,3472992,
-         11276736,11109856,20609984,10559840,3472992,
-         13064768,9624160,10687904,10687904,9499104,10695488,13064768,9755008,5676128,5458112]
+         3062368,4514912,4622176,10795584,9897600,9346144,
+         2744928,2571488,12818368,2859424,
+         2744928,2571488,12818368,2494336,2859424,
+         13064768,9624160,10687904,10687904,9499104,10695488,13064768,9755008,5764800,5458112]
 BUILDBOT_CORES = frozenset({
     'stella2014_libretro_wii.dol',
-    'fbalpha2012_libretro_wii.dol',
-    'fbalpha2012_cps1_libretro_wii.dol',
-    'fbalpha2012_cps2_libretro_wii.dol',
-    'fbalpha2012_neogeo_libretro_wii.dol',
     'bluemsx_libretro_wii.dol',
     'genesis_plus_gx_libretro_wii.dol',
 })
 rows = list(zip(paths, names, sizes, strict=True))
 assert len(rows) == 31 and len({PORTS[p] for p in paths}) == 25
-assert sum(1 for p, _, _ in rows if Path(p).name in BUILDBOT_CORES) == 12
+assert sum(1 for p, _, _ in rows if Path(p).name in BUILDBOT_CORES) == 5
 
 
 def buildbot_core(path):

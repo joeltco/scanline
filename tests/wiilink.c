@@ -21,11 +21,11 @@ static wiilink_env_t make_env(void)
 {
 	wiilink_env_t e;
 	memset(&e, 0, sizeof(e));
-	e.version = "2.3.12";
+	e.version = "2.4.0";
 	e.mode_name = "240p";
 	e.tab_name = "GAMES";
 	e.library_name = "NES";
-	e.selection_name = "Super Mario Bros.";
+	e.selection_name = "SCANLINE ONLINE";
 	e.sd_ok = true;
 	e.before_sd_io = before_sd;
 	e.after_sd_io = after_sd;
@@ -85,7 +85,7 @@ static void recv_frame_pumping(int fd, const wiilink_env_t *env,
 	for (int tries = 0; tries < 400 && bgot < len; tries++) {
 		wiilink_poll(env);
 		ssize_t r = recv(fd, buf + bgot, len - bgot, MSG_DONTWAIT);
-		if (r > 0) bgot += (size_t)r;
+		if (r > 0) bgot += (uint32_t)r;
 		else usleep(1000);
 	}
 	assert(bgot == len);
@@ -140,11 +140,11 @@ int main(void)
 
 	/* 2. Background idle Wi-Fi drop & bounded-backoff watchdog auto-reconnect. */
 	wiilink_host_set_link_down(true);
-	pump(&env, 40, 2000);
+	pump(&env, 40, 2000); /* > health_ms (25ms): watchdog detects link drop */
 	assert(wiilink_state() == WL_STATE_OFFLINE);
 	unsigned attempts_before = wiilink_retry_attempts();
 	assert(attempts_before >= 1);
-	pump(&env, 50, 2500);
+	pump(&env, 50, 2500); /* non-blocking retries advance backoff without blocking */
 	assert(wiilink_state() == WL_STATE_OFFLINE);
 	assert(wiilink_retry_attempts() > attempts_before);
 
@@ -164,7 +164,7 @@ int main(void)
 		recv_frame_pumping(fd, &env, &rtype, rbuf, sizeof(rbuf), NULL);
 		assert(rtype == WL_MSG_OK);
 		assert(strstr(rbuf, "\"reconnects\":1") != NULL);
-		assert(strstr(rbuf, "\"version\":\"2.3.12\"") != NULL);
+		assert(strstr(rbuf, "\"version\":\"2.4.0\"") != NULL);
 		close(fd);
 		pump(&env, 10, 1000);
 	}
@@ -190,6 +190,7 @@ int main(void)
 		assert(rtype == WL_MSG_OK);
 		assert(wiilink_busy());
 
+		/* Simulate link-down flag mid-PUT; watchdog must stay quiescent while client/SD is busy! */
 		wiilink_host_set_link_down(true);
 		pump(&env, 25, 2000);
 		assert(wiilink_state() == WL_STATE_ONLINE);
@@ -207,6 +208,7 @@ int main(void)
 
 	/* 4. Remote REBOOT command protocol tests (unauth reject, bad arg reject, RESTART, MENU). */
 	{
+		/* 4a. Unauthenticated REBOOT must fail and never arm reboot. */
 		int fd = connect_loopback(wiilink_host_tcp_port());
 		send_frame(fd, WL_MSG_CMD, "REBOOT", 6);
 		uint8_t rtype = 0;
@@ -220,6 +222,7 @@ int main(void)
 		assert(wiilink_take_action(act_arg, sizeof(act_arg)) == WL_ACT_NONE);
 	}
 	{
+		/* 4b. Invalid REBOOT argument returns BAD_ARG and never arms reboot. */
 		int fd = connect_and_auth(&env);
 		send_frame(fd, WL_MSG_CMD, "REBOOT BOGUS", 12);
 		uint8_t rtype = 0;
@@ -233,6 +236,7 @@ int main(void)
 		assert(wiilink_take_action(act_arg, sizeof(act_arg)) == WL_ACT_NONE);
 	}
 	{
+		/* 4c. Authenticated REBOOT (default restart) flushes OK then queues WL_ACT_REBOOT "restart". */
 		int fd = connect_and_auth(&env);
 		send_frame(fd, WL_MSG_CMD, "REBOOT", 6);
 		uint8_t rtype = 0;
@@ -250,6 +254,7 @@ int main(void)
 		assert(wiilink_take_action(act_arg, sizeof(act_arg)) == WL_ACT_NONE);
 	}
 	{
+		/* 4d. Authenticated REBOOT MENU flushes OK then queues WL_ACT_REBOOT "menu". */
 		int fd = connect_and_auth(&env);
 		send_frame(fd, WL_MSG_CMD, "REBOOT MENU", 11);
 		uint8_t rtype = 0;

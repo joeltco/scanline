@@ -11,13 +11,13 @@
  * bgm_begin_scan()/bgm_end_scan() suppress SD refills during ROM scanning while
  * keeping BGM playing seamlessly from RAM. */
 enum {
-	DMA_FRAMES              = 256,
-	DMA_BYTES               = DMA_FRAMES * 4,
-	BIG_RING_FRAMES         = 262144, /* 1 MB = 8.192 s @ 32 kHz stereo */
-	BIG_REFILL_FRAMES       = 16384,  /* 64 KB = 0.512 s per SD read */
-	BIG_SCAN_LOW_WATER      = 32768,  /* 1.024 s safety floor during scan */
-	FALLBACK_RING_FRAMES    = 16384,  /* 64 KB = 0.512 s fallback */
-	FALLBACK_REFILL_FRAMES  = 4096,   /* 16 KB = 0.128 s */
+	DMA_FRAMES            = 256,
+	DMA_BYTES             = DMA_FRAMES * 4,
+	BIG_RING_FRAMES       = 262144, /* 1 MB = 8.192 s @ 32 kHz stereo */
+	BIG_REFILL_FRAMES     = 16384,  /* 64 KB = 0.512 s per SD read */
+	BIG_SCAN_LOW_WATER    = 32768,  /* 1.024 s safety floor during scan */
+	FALLBACK_RING_FRAMES  = 16384,  /* 64 KB = 0.512 s fallback */
+	FALLBACK_REFILL_FRAMES = 4096,  /* 16 KB = 0.128 s */
 	FALLBACK_SCAN_LOW_WATER = 4096
 };
 

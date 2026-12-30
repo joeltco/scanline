@@ -1,0 +1,14 @@
+{
+  "name": "scanline-online-server",
+  "version": "0.1.0",
+  "description": "Scanline Online Lobby & Low-Latency UDP Relay Server (NES/FCEUGX first)",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

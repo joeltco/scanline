@@ -710,7 +710,7 @@ static int map_hid(upad_t *p)
 	if (get_bits(r, rl, p->dp[2])) k |= USBPAD_RIGHT;
 	if (get_bits(r, rl, p->dp[3])) k |= USBPAD_LEFT;
 
-	/* face buttons 1-4 confirm, 5/6 (shoulders), 7=select (System), 8=start */
+	/* face buttons 1-4 confirm, 5/6 (shoulders) switch online tabs, 7=select (System), 8=start */
 	for (int b = 0; b < p->nbtn && b < 16; b++) {
 		if (!p->btn[b].size || !get_bits(r, rl, p->btn[b])) continue;
 		if (b <= 3) k |= USBPAD_A;
