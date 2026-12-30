@@ -1,0 +1,7 @@
+nblood_autoaim = "enabled"
+nblood_deadzone = "15"
+nblood_freeaim = "enabled"
+nblood_invert_y = "disabled"
+nblood_mouse_sensitivity = "1.0"
+nblood_resolution = "320x240"
+nblood_stick_sensitivity = "1.0"

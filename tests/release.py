@@ -11,19 +11,36 @@ import sys
 sys.path.insert(0, "scripts")
 from video import video, targets
 from defaults import files as defaults, folders
+from engines import rows, PORTS, generate
+
 app = 'apps/menu240/'
-files = {'scripts/check_bios.py':'scripts/check_bios.py', 'scripts/import_ports.py':'scripts/import_ports.py', 'boot.dol': 'boot.dol', 'factory.dol': 'dist/scanline.dol',
-         'factory.sig': 'dist/scanline.sig', 'meta.xml': 'meta.xml',
-         'icon.png': 'icon.png', 'QUICKSTART.txt': 'QUICKSTART.txt',
-         'LICENSE': 'LICENSE'}
+files = {
+    'scripts/engines.py': 'scripts/engines.py',
+    'scripts/check_bios.py': 'scripts/check_bios.py',
+    'scripts/import_ports.py': 'scripts/import_ports.py',
+    'boot.dol': 'boot.dol',
+    'factory.dol': 'dist/scanline.dol',
+    'factory.sig': 'dist/scanline.sig',
+    'meta.xml': 'meta.xml',
+    'icon.png': 'icon.png',
+    'QUICKSTART.txt': 'QUICKSTART.txt',
+    'LICENSE': 'LICENSE',
+}
 files.update({str(p): str(p) for p in Path('notices').iterdir()})
-with zipfile.ZipFile('dist/Scanline-2.3.4-SD.zip') as z:
+with zipfile.ZipFile('dist/Scanline-2.3.5-SD.zip') as z:
     assert sorted(z.namelist()) == sorted([app + k for k in files] + [f"codes/{t}.gct" for t in targets] + list(defaults()) + [d+"/" for d in folders()])
-    for name,data in defaults().items(): assert z.read(name)==data
+    for name, data in defaults().items():
+        assert z.read(name) == data
+        # Strict 240p + deflicker-off preservation across EVERY RetroArch profile!
+        if name.endswith('/retroarch.cfg'):
+            txt = data.decode('ascii')
+            assert 'video_fullscreen_y = "240"' in txt, f'240p missing in {name}'
+            assert 'video_smooth = "false"' in txt, f'video_smooth off missing in {name}'
+            assert 'video_vfilter = "false"' in txt, f'deflicker-off missing in {name}'
     for name, path in files.items():
         assert z.read(app + name) == Path(path).read_bytes(), name
     meta = ET.fromstring(z.read(app + 'meta.xml'))
-    assert meta.findtext('name') == 'Scanline' and meta.findtext('version') == '2.3.4'
+    assert meta.findtext('name') == 'Scanline' and meta.findtext('version') == '2.3.5'
     icon = z.read(app + 'icon.png')
     assert icon.startswith(b'\x89PNG\r\n\x1a\n')
     assert struct.unpack('>II', icon[16:24]) == (128, 48)
@@ -33,25 +50,25 @@ with zipfile.ZipFile('dist/Scanline-2.3.4-SD.zip') as z:
         assert z.read(f"codes/{t}.gct") == data and dol.count(data) == 1
     sig = z.read(app + 'factory.sig')
     assert len(sig) == 160
-    assert sig[:48] == struct.pack('>8sII32s', b'SCAN240A', 20304, len(dol),
+    assert sig[:48] == struct.pack('>8sII32s', b'SCAN240A', 20305, len(dol),
                                    hashlib.sha256(dol).digest())
     key = serialization.load_pem_public_key(Path('release.pub').read_bytes())
     signature = utils.encode_dss_signature(int.from_bytes(sig[96:128], 'big'),
                                            int.from_bytes(sig[128:], 'big'))
     key.verify(signature, sig[:96], ec.ECDSA(hashes.SHA256()))
-print('SD layout, metadata, packaged files and signed factory image passed')
+print('SD layout, strict 240p/deflicker-off configs, metadata, packaged files and signed factory image passed')
 
 # Exercise the layout a user actually extracts, including exact root paths.
 from tempfile import TemporaryDirectory
 with TemporaryDirectory() as tmp:
-    with zipfile.ZipFile('dist/Scanline-2.3.4-SD.zip') as z:
+    with zipfile.ZipFile('dist/Scanline-2.3.5-SD.zip') as z:
         z.extractall(tmp)
     root = Path(tmp)
     for t in targets:
         assert (root/'codes'/f'{t}.gct').read_bytes() == video(t)
     assert (root/app/'factory.dol').read_bytes() == dol
     assert bytes.fromhex('c49ab9a6c06887721117c8a228f303c68b0b576648325e742fc0c47f0407e7f4') in dol
-with zipfile.ZipFile('dist/Scanline-2.3.4-source.zip') as z:
+with zipfile.ZipFile('dist/Scanline-2.3.5-source.zip') as z:
     names = Path('scripts/inputs.txt').read_text().splitlines()
     assert z.namelist() == ['scanline/'+n for n in names]
     for n in names:
@@ -64,7 +81,7 @@ from check_bios import detected, locations
 with TemporaryDirectory() as work:
     base = Path(work)
     root = base/'sd:'
-    with zipfile.ZipFile('dist/Scanline-2.3.4-SD.zip') as archive:
+    with zipfile.ZipFile('dist/Scanline-2.3.5-SD.zip') as archive:
         archive.extractall(root)
         dirs = {i.filename[:-1] for i in archive.infolist() if i.is_dir()}
         assert all(str(parent) in dirs for name in archive.namelist()
@@ -126,3 +143,15 @@ with TemporaryDirectory() as work:
         run('setup')
         assert not old.exists() and (legacy/'Translations').is_dir()
     print(len(dirs),'explicit directories, BIOS placement, clean menus, 9 arcade routes and upgrade passed')
+
+assert Path('source/engine_list.inc').read_text() == generate()
+assert Path('notices/Engines').read_text().splitlines()[-31:] == [
+    f'{name} {size} {PORTS[path]} {path}' for path, name, size in rows]
+assert all((f'sd:/{p}\0').encode() in dol and PORTS[p].encode() in dol for p,_,_ in rows)
+assert len({PORTS[p] for p,_,_ in rows}) == 25
+assert b'engines.txt' not in dol and b'scanline-v1.idx' not in dol
+assert b'https://github.com/%s/releases/download/v2.3.5/%s' in dol
+with zipfile.ZipFile('dist/Scanline-2.3.5-SD.zip') as archive:
+    assert not set(archive.namelist()) & set(PORTS)
+    assert not any(n.lower().endswith(('.pk3','.wad','.grp','.iso','.rom','.bios')) for n in archive.namelist())
+print('All 31 signed path and digest pins, 25 identities, public GitHub URL, zero personal server and SD exclusions passed')

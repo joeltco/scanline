@@ -3,8 +3,9 @@
 #include <stdint.h>
 #define HOME_DIR "sd:/apps/menu240/"
 #define MAX_DOL (3 * 1024 * 1024)
-#define BUILD_ID 20304
-#define VERSION "2.3.4"
+#define BUILD_ID 20305
+#define VERSION "2.3.5"
+#define ENGINE_RELEASE_TAG "v" VERSION
 // Wire format: magic, big-endian release and length, SHA256, ASCII note, P256
 // signature.
 typedef struct {

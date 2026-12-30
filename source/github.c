@@ -1,6 +1,10 @@
 #include "anchors.h"
 #include "art.h"
+#include "engines.h"
 #include "update.h"
+#ifndef ENGINE_RELEASE_TAG
+#define ENGINE_RELEASE_TAG "v" VERSION
+#endif
 #include <bearssl.h>
 #include <errno.h>
 #include <network.h>
@@ -13,7 +17,7 @@
 #include <time.h>
 #include <unistd.h>
 
-static char repo[144], url[4096], location[4096], line[4096], request[4400];
+static char repo[144], url[4096], location[4096], line[16384], request[4400];
 static br_ssl_client_context client;
 static br_x509_minimal_context verifier;
 static unsigned char io[BR_SSL_BUFSIZE_BIDI];
@@ -22,8 +26,12 @@ static int sock;
 static uint64_t now(void) { return ticks_to_millisecs(gettime()); }
 int github_config(void) {
   FILE *f = fopen(HOME_DIR "github.txt", "rb");
-  if (!f)
-    return 0;
+  if (!f) {
+    if (errno != ENOENT)
+      return 0;
+    strcpy(repo, "joeltco/scanline");
+    return 1;
+  }
   size_t n = fread(repo, 1, sizeof repo, f);
   int ok = feof(f) && !ferror(f);
   fclose(f);
@@ -40,8 +48,11 @@ int github_config(void) {
                       "456789./_-") == n;
 }
 static int artwork;
+static Sink sink;
+static Progress cancel;
+static int stopped(void) { return cancel && cancel(0); }
 static int ready(int ev) {
-  while (now() < deadline && !(artwork && art.stop)) {
+  while (now() < deadline && !(artwork && art.stop) && !stopped()) {
     struct pollsd p = {sock, ev, 0};
     int n = net_poll(&p, 1, 250);
     if (n < 0)
@@ -99,7 +110,8 @@ static int request_asset(void *data, size_t len) {
 #ifdef HW_RVL
       .sin_len = sizeof a,
 #endif
-      .sin_family = AF_INET, .sin_port = htons(443)};
+      .sin_family = AF_INET,
+      .sin_port = htons(443)};
   memcpy(&a.sin_addr, h->h_addr_list[0], 4);
   sock = net_socket(AF_INET, SOCK_STREAM, 0);
   int one = 1;
@@ -140,7 +152,7 @@ static int request_asset(void *data, size_t len) {
     return 0;
   if (strncmp(line, "HTTP/1.1 ", 9))
     return 0;
-  if (artwork && !strncmp(line + 9, "404 ", 4))
+  if ((artwork || sink) && !strncmp(line + 9, "404 ", 4))
     return -1;
   int redirect = !strncmp(line + 9, "302 ", 4) ||
                  !strncmp(line + 9, "301 ", 4) || !strncmp(line + 9, "307 ", 4);
@@ -158,13 +170,29 @@ static int request_asset(void *data, size_t len) {
         strcpy(url, location);
         return 2;
       }
-      if (redirect || !sized || br_sslio_read_all(&tls, data, len))
+      if (redirect || !sized)
+        return 0;
+      if (sink) {
+        static unsigned char block[16384];
+        while (len) {
+          size_t take = len > sizeof block ? sizeof block : len;
+          if (stopped() || br_sslio_read_all(&tls, block, take) ||
+              !sink(block, take))
+            return 0;
+          len -= take;
+        }
+        return 1;
+      }
+      if (br_sslio_read_all(&tls, data, len))
         return 0;
       return artwork ? (int)len : 1;
     }
-    if (!strncasecmp(line, "Location: ", 10))
+    if (!strncasecmp(line, "Location: ", 10) && redirect) {
+      if (*location || strlen(line + 10) >= sizeof location)
+        return 0;
       strcpy(location, line + 10);
-    if (!strncasecmp(line, "Transfer-Encoding:", 18))
+    }
+    if (!redirect && !strncasecmp(line, "Transfer-Encoding:", 18))
       return 0;
     if (!strncasecmp(line, "Content-Length:", 15) && !redirect) {
       if (artwork) {
@@ -183,19 +211,16 @@ static int request_asset(void *data, size_t len) {
   }
   return 0;
 }
-int github_fetch(const char *asset, void *data, size_t len) {
-  if (!github_config())
-    return 0;
-  snprintf(url, sizeof url, "https://github.com/%s/releases/%s", repo, asset);
+static int exchange(void *data, size_t len, unsigned timeout_ms) {
   deadline = now() + 15000;
   int rc = net_init_async(NULL, NULL);
   if (rc < 0 && rc != -EBUSY)
     return 0;
-  while (net_get_status() == -EBUSY && now() < deadline)
+  while (net_get_status() == -EBUSY && now() < deadline && !stopped())
     usleep(50000);
   int result = 0;
-  if (!net_get_status() && net_gethostip()) {
-    deadline = now() + 75000;
+  if (!stopped() && !net_get_status() && net_gethostip()) {
+    deadline = now() + timeout_ms;
     for (int i = 0; i < 5; i++) {
       sock = -1;
       result = request_asset(data, len);
@@ -206,7 +231,34 @@ int github_fetch(const char *asset, void *data, size_t len) {
     }
   }
   net_deinit();
-  return result == 1;
+  return result;
+}
+int github_fetch(const char *asset, void *data, size_t len) {
+  if (!github_config())
+    return 0;
+  if (snprintf(url, sizeof url, "https://github.com/%s/releases/%s", repo,
+               asset) >= (int)sizeof url)
+    return 0;
+  return exchange(data, len, 75000) == 1;
+}
+
+int engine_fetch(const char *asset, unsigned size, Sink write_chunk,
+                 Progress poll) {
+  if (artwork || !asset || !*asset || !github_config())
+    return ENGINE_FETCH_FAIL;
+  if (snprintf(url, sizeof url,
+               "https://github.com/%s/releases/download/" ENGINE_RELEASE_TAG
+               "/%s",
+               repo, asset) >= (int)sizeof url)
+    return ENGINE_FETCH_FAIL;
+  sink = write_chunk;
+  cancel = poll;
+  int rc = exchange(NULL, size, 180000);
+  sink = NULL;
+  cancel = NULL;
+  return rc == 1 ? ENGINE_FETCH_OK
+         : rc == -1 ? ENGINE_FETCH_NOT_FOUND
+                    : ENGINE_FETCH_FAIL;
 }
 
 // Same validated TLS transport as the updater. No redirects, plain HTTP,
