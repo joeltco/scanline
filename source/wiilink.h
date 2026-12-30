@@ -64,6 +64,7 @@ static inline const char *wiilink_ip_str(void) { return ""; }
 static inline const char *wiilink_status_label(void) { return "WIILINK: DISABLED"; }
 static inline const char *wiilink_status_detail(void) { return "UNAVAILABLE IN LOADER"; }
 static inline bool wiilink_busy(void) { return false; }
+static inline bool wiilink_client_active(void) { return false; }
 static inline const char *wiilink_banner(void) { return ""; }
 static inline wiilink_action_t wiilink_take_action(char *p, size_t n) {
 	if (p && n) p[0] = 0;
@@ -83,6 +84,7 @@ const char *wiilink_ip_str(void);
 const char *wiilink_status_label(void);
 const char *wiilink_status_detail(void);
 bool wiilink_busy(void);
+bool wiilink_client_active(void);
 const char *wiilink_banner(void);
 wiilink_action_t wiilink_take_action(char *path_out, size_t path_out_size);
 unsigned wiilink_retry_attempts(void);

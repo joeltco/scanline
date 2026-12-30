@@ -89,10 +89,11 @@ static Progress cancel;
 static unsigned *fetched_size;
 static int stopped(void) { return cancel && cancel(0); }
 static int ready(int ev) {
+  int slice = cancel ? 100 : 250;
   while (now() < deadline && !(mode == MODE_ARTWORK && art.stop) &&
          !stopped()) {
     struct pollsd p = {sock, ev, 0};
-    int n = net_poll(&p, 1, 250);
+    int n = net_poll(&p, 1, slice);
     if (n < 0)
       return 0;
     if (n)
@@ -178,6 +179,8 @@ static int request_asset(void *data, size_t len) {
   // Sample interrupt and scheduling jitter. Only public assets cross this
   // connection.
   for (int i = 0; i < 128; i++) {
+    if (stopped())
+      return 0;
     usleep(1000);
     uint64_t tick = gettime();
     br_ssl_engine_inject_entropy(&client.eng, &tick, sizeof tick);
@@ -291,6 +294,59 @@ int github_fetch(const char *asset, void *data, size_t len) {
   mode = MODE_GITHUB;
   fetched_size = NULL;
   return exchange(data, len, 75000) == 1;
+}
+
+/* Non-SD background fetch for the 160-byte signed scanline.sig.
+ * Caller must call github_config() on the main thread beforehand and serialize
+ * all other network users (WiiLink, Online, A_UPDATE, A_ENGINES, A_ART).
+ * When own_net == 0, reuses the active libogc network stack without calling
+ * net_init_async() or net_deinit(). */
+int github_fetch_bg(const char *asset, void *data, size_t len, int own_net,
+                    int (*poll)(unsigned)) {
+  if (mode == MODE_ARTWORK || !asset || !*asset || !repo[0])
+    return 0;
+  if (snprintf(url, sizeof url, "https://github.com/%s/releases/%s", repo,
+               asset) >= (int)sizeof url)
+    return 0;
+  mode = MODE_GITHUB;
+  sink = NULL;
+  cancel = poll;
+  fetched_size = NULL;
+  int result = 0;
+  if (own_net) {
+    deadline = now() + 8000;
+    int rc = net_init_async(NULL, NULL);
+    if (rc >= 0 || rc == -EBUSY) {
+      while (net_get_status() == -EBUSY && now() < deadline && !stopped())
+        usleep(50000);
+      if (!stopped() && !net_get_status() && net_gethostip()) {
+        deadline = now() + 12000;
+        for (int i = 0; i < 5 && !stopped(); i++) {
+          sock = -1;
+          result = request_asset(data, len);
+          if (sock >= 0)
+            net_close(sock);
+          if (result != 2)
+            break;
+        }
+      }
+      net_deinit();
+    }
+  } else {
+    if (!stopped() && !net_get_status() && net_gethostip()) {
+      deadline = now() + 12000;
+      for (int i = 0; i < 5 && !stopped(); i++) {
+        sock = -1;
+        result = request_asset(data, len);
+        if (sock >= 0)
+          net_close(sock);
+        if (result != 2)
+          break;
+      }
+    }
+  }
+  cancel = NULL;
+  return result == 1;
 }
 
 int engine_fetch(const char *asset, unsigned size, Sink write_chunk,

@@ -2288,6 +2288,11 @@ bool wiilink_busy(void)
 	return op_mode != OP_IDLE;
 }
 
+bool wiilink_client_active(void)
+{
+	return wl_cli_fd >= 0 || op_mode != OP_IDLE;
+}
+
 const char *wiilink_banner(void)
 {
 	return wl_banner_buf;

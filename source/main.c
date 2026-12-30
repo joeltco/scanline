@@ -1151,6 +1151,36 @@ static bool load_state(void)
 static int prog_scan_warning = 0;
 static char message[64] = "";
 static int message_timer = 0;
+static UpdateNotify bg_upd_notify;
+static int update_toast_timer = 0;
+
+static bool has_update_available(void)
+{
+	return update_notify_available(&bg_upd_notify) != 0;
+}
+
+static int narrow_width(const char *s);
+static void narrow_text(int x, int y, const char *s, int c);
+
+#if !defined(FORWARDER) && !defined(GECKO_BOOT)
+static unsigned char net_worker_stack[96 * 1024] ATTRIBUTE_ALIGN(32);
+static UpdateNotify bg_upd_result;
+static lwp_t bg_upd_thread;
+static bool bg_upd_running = false;
+static bool bg_upd_started_once = false;
+static volatile int bg_upd_stop = 0;
+static volatile int bg_upd_done = 0;
+static int bg_upd_own_net = 0;
+static unsigned bg_upd_delay_frames = 60;
+static bool bg_upd_showcase_active = false;
+
+static void bg_update_cancel(void);
+static void bg_update_finish(void);
+static void bg_update_poll(void);
+#else
+static inline void bg_update_cancel(void) {}
+static inline void bg_update_poll(void) {}
+#endif
 
 static bool tate_mode(void)
 {
@@ -1272,6 +1302,10 @@ static void status_modules(void)
 	if (tab == T_SYSTEM) {
 		pill(120, 17, 56, C_SEL);
 		text(124, 19, "SYSTEM", C_TEXT, -1);
+	} else if (has_update_available()) {
+		narrow_text(120, 20, rmode == &TVPal264Ds ? "288P" : "240P", C_DIM);
+		pill(148, 17, 26, C_GREEN);
+		narrow_text(152, 19, "UPD", C_BG);
 	} else {
 		text(130, 19, mode_name, C_DIM, 4);
 	}
@@ -1384,7 +1418,23 @@ static void action_bar(int y, const entry_t *item)
 		text(x+(playing ? 13 : 10), y, playing ? "ON" : "OFF", C_TEXT, -1);
 		fill(221, y-1, 1, 9, C_LINE);
 	}
-	key_hint(X1 - (system ? 76 : 60), y, "SEL", system ? "GAMES" : "SYS", C_GOLD);
+	key_hint(X1 - (system ? 76 : 60), y, "SEL", system ? "GAMES" : "SYS",
+	         (!system && has_update_available()) ? C_GREEN : C_GOLD);
+}
+
+static void draw_update_toast(int y, bool tate)
+{
+	int x0 = (tate ? TU0 : X0) + 2;
+	int w = (tate ? (TU1 - TU0) : (X1 - X0)) - 4;
+	const char *txt = tate ? bg_upd_notify.toast_tate : bg_upd_notify.toast_horiz;
+	fill(x0, y - 2, w, 11, C_GREEN_BG);
+	fill(x0, y - 2, 2, 11, C_GREEN);
+	fill(x0 + w - 2, y - 2, 2, 11, C_GREEN);
+	int tw = narrow_width(txt);
+	int tx = x0 + (w - (tw + 8)) / 2;
+	if (tx < x0 + 4) tx = x0 + 4;
+	fill(tx, y + 2, 4, 4, C_GREEN);
+	narrow_text(tx + 8, y, txt, C_SELTXT);
 }
 
 /* Five columns per capital, low bit at the top. Keep punctuation in the UI font. */
@@ -1613,8 +1663,9 @@ static void draw_system_deck(bool tate)
 			fill(lx0, hl_y, 2, pitch, is_poweroff ? C_RED : C_GOLD);
 			fill(lx0 + 2, hl_y, lw - 2, pitch, hl_bg);
 		}
-		int name_c = sel ? C_SELTXT : C_TEXT;
-		if (e->action==A_ART || e->action==A_ENGINES) narrow_text(lx0+5,y,e->name,name_c);
+		bool upd_avail = (e->action == A_UPDATE && has_update_available());
+		int name_c = sel ? C_SELTXT : (upd_avail ? C_GOLD : C_TEXT);
+		if (e->action==A_ART || e->action==A_ENGINES || upd_avail) narrow_text(lx0+5,y,e->name,name_c);
 		else text(lx0 + 5, y, e->name, name_c, 18);
 
 		/* Right-aligned crisp values, LEDs, arrows, or icons */
@@ -1665,6 +1716,12 @@ static void draw_system_deck(bool tate)
 			text_right(xr, y, v, vc);
 			int vx = xr - (int)strlen(v) * 8;
 			fill(vx - 6, y + 2, 3, 3, dot_c);
+		} else if (upd_avail) {
+			const char *uv = bg_upd_notify.version_str;
+			int vc = sel ? C_SELTXT : C_GREEN;
+			narrow_right(xr, y, uv, vc);
+			int vx = xr - narrow_width(uv);
+			fill(vx - 6, y + 2, 3, 3, C_GREEN);
 		} else if (e->action == A_CHANGEPIN) {
 			text_right(xr, y, ">", sel ? C_SELTXT : C_GOLD);
 			narrow_right(xr - 11, y + 1, pin_store.custom ? "SET" : "DEF", sel ? C_GOLD : C_DIM);
@@ -1697,6 +1754,12 @@ static void draw_system_deck(bool tate)
 		case A_TRIGGER:   snprintf(hint, sizeof(hint), "OR %s CYCLE TRIGGER", ok_btn); break;
 		case A_MENUSWAP:  snprintf(hint, sizeof(hint), "OR %s SWAP OK/BACK", ok_btn); break;
 		case A_WIILINK:   snprintf(hint, sizeof(hint), "%s TOGGLE WIILINK", ok_btn); break;
+		case A_UPDATE:
+			if (has_update_available())
+				snprintf(hint, sizeof(hint), "%s INSTALL %s", ok_btn, bg_upd_notify.version_str);
+			else
+				snprintf(hint, sizeof(hint), "%s CHECK GITHUB", ok_btn);
+			break;
 		case A_CHANGEPIN: snprintf(hint, sizeof(hint), "%s CHANGE 4-DIGIT PIN", ok_btn); break;
 		case A_WIIMENU:   snprintf(hint, sizeof(hint), "%s PIN FOR WII MENU", ok_btn); break;
 		case A_HBC:       snprintf(hint, sizeof(hint), "%s PIN FOR HOMEBREW", ok_btn); break;
@@ -1778,7 +1841,7 @@ static void draw_system_deck(bool tate)
 	else if (act == A_PADLAYOUT) ctitle = "USB MAP";
 	else if (act == A_TRIGGER)   ctitle = "TRIGGER";
 	else if (act == A_MENUSWAP)  ctitle = "NAV";
-	else if (act == A_UPDATE)    ctitle = "UPDATES";
+	else if (act == A_UPDATE)    { ctitle = "UPDATES"; if (has_update_available()) bcol = C_GREEN; }
 	else if (act == A_ENGINES)   ctitle = "ENGINES";
 	else if (act == A_ART)       ctitle = "THUMBNAILS";
 	else if (act == A_WIILINK)   ctitle = "WIILINK";
@@ -1854,10 +1917,21 @@ static void draw_system_deck(bool tate)
 		draw_tri_right(ax + 5, cy + 69, C_GOLD);
 		narrow_text(ax + 12, cy + 68, "TO SWAP", C_GOLD);
 	} else if (act == A_UPDATE) {
-		narrow_center_in(cx, cw, cy + 15, "V" VERSION, C_GREEN);
-		narrow_center_in(cx, cw, cy + 34, "GITHUB", C_TEXT);
-		narrow_center_in(cx, cw, cy + 47, "SIGNED ONLY", C_DIM);
-		narrow_center_in(cx, cw, cy + 65, "CHECK NOW", C_GOLD);
+		if (has_update_available()) {
+			narrow_center_in(cx, cw, cy + 11, "UPDATE READY", C_GREEN);
+			snprintf(bmsg, sizeof(bmsg), "NEW: %s", bg_upd_notify.version_str);
+			narrow_center_in(cx, cw, cy + 24, bmsg, C_GOLD);
+			fill(cx + 5, cy + 38, cw - 10, 1, C_SUBLINE);
+			narrow_center_in(cx, cw, cy + 45, "SIGNED P-256", C_TEXT);
+			narrow_center_in(cx, cw, cy + 55, "GITHUB HTTPS", C_DIM);
+			snprintf(bmsg, sizeof(bmsg), "%s INSTALL NOW", ok_btn);
+			narrow_center_in(cx, cw, cy + 67, bmsg, C_GREEN);
+		} else {
+			narrow_center_in(cx, cw, cy + 15, "V" VERSION, C_GREEN);
+			narrow_center_in(cx, cw, cy + 34, "GITHUB", C_TEXT);
+			narrow_center_in(cx, cw, cy + 47, "SIGNED ONLY", C_DIM);
+			narrow_center_in(cx, cw, cy + 65, "CHECK NOW", C_GOLD);
+		}
 	} else if (act == A_ENGINES) {
 		narrow_center_in(cx, cw, cy + 15, "GITHUB+LIBR", C_GREEN);
 		narrow_center_in(cx, cw, cy + 34, "TLS + VERIFY", C_TEXT);
@@ -2102,6 +2176,10 @@ static void draw_tate(void)
 	              held_prev & (K_UP | K_DOWN | K_LEFT | K_RIGHT));
 
 	text(TU0, 35, "ARCADE / TATE", C_GOLD, -1);
+	if (has_update_available()) {
+		pill(125, 33, 22, C_GREEN);
+		narrow_text(128, 35, "UPD", C_BG);
+	}
 	{
 		char cnt[16];
 		snprintf(cnt, sizeof(cnt), "%d GAMES", l->n);
@@ -2180,6 +2258,9 @@ static void draw_tate(void)
 		if ((int)strlen(message) * 8 > TU1 - TU0) narrow_center_in(TU0, TU1 - TU0, fy, message, C_GOLD);
 		else text_center(fy, message, C_GOLD);
 		message_timer--;
+	} else if (update_toast_timer > 0 && has_update_available()) {
+		draw_update_toast(fy, true);
+		update_toast_timer--;
 	} else if (prog_scan_warning) {
 		text_center(fy, "480P SET: NO 240P VC", C_ORANGE);
 	} else if (tab == T_SYSTEM) {
@@ -2198,7 +2279,7 @@ static void draw_tate(void)
 				narrow_text(ax, fy, chs, C_DIM);
 			}
 		}
-		narrow_key_hint(183, fy, "SEL", "SYS", C_GOLD);
+		narrow_key_hint(183, fy, "SEL", "SYS", has_update_available() ? C_GREEN : C_GOLD);
 	}
 	rot90 = false;
 }
@@ -2374,6 +2455,9 @@ static void draw(void)
 		if ((int)strlen(message) * 8 > X1 - X0) narrow_center_in(X0, X1 - X0, bar_y, message, C_GOLD);
 		else text_center(bar_y, message, C_GOLD);
 		message_timer--;
+	} else if (update_toast_timer > 0 && has_update_available()) {
+		draw_update_toast(bar_y, false);
+		update_toast_timer--;
 	} else if (prog_scan_warning) {
 		text_center(bar_y, "WII SET TO 480P: VC WILL NOT BE 240P", C_ORANGE);
 	} else {
@@ -2412,6 +2496,7 @@ static bool wpad_up = false, isfs_up = false;
 
 static void shutdown_io(void)
 {
+	bg_update_cancel();
 	wiilink_shutdown();
 	audio_shutdown();
 	thumbs_close();
@@ -2556,6 +2641,88 @@ static void go_hbc(void)
 }
 
 #if !defined(FORWARDER) && !defined(GECKO_BOOT)
+static int bg_upd_poll_stop(unsigned bytes)
+{
+	(void)bytes;
+	return __atomic_load_n(&bg_upd_stop, __ATOMIC_ACQUIRE);
+}
+
+static int bg_upd_fetch(const char *asset, void *data, size_t len)
+{
+	return github_fetch_bg(asset, data, len, bg_upd_own_net, bg_upd_poll_stop);
+}
+
+static void *bg_upd_worker(void *arg)
+{
+	(void)arg;
+	UpdateNotify tmp;
+	update_notify_reset(&tmp);
+	if (!__atomic_load_n(&bg_upd_stop, __ATOMIC_ACQUIRE))
+		(void)update_notify_check(&tmp, bg_upd_fetch);
+	bg_upd_result = tmp;
+	__atomic_store_n(&bg_upd_done, 1, __ATOMIC_RELEASE);
+	return NULL;
+}
+
+static void bg_update_finish(void)
+{
+	if (!bg_upd_running) return;
+	LWP_JoinThread(bg_upd_thread, NULL);
+	bg_upd_running = false;
+	if (!__atomic_load_n(&bg_upd_stop, __ATOMIC_ACQUIRE) &&
+	    update_notify_available(&bg_upd_result)) {
+		char toast[48];
+		bg_upd_notify = bg_upd_result;
+		if (update_notify_take_toast(&bg_upd_notify, tate_mode(), toast, sizeof toast))
+			update_toast_timer = 360;
+	}
+}
+
+static void bg_update_cancel(void)
+{
+	if (!bg_upd_running) return;
+	__atomic_store_n(&bg_upd_stop, 1, __ATOMIC_RELEASE);
+	LWP_JoinThread(bg_upd_thread, NULL);
+	bg_upd_running = false;
+}
+
+static void bg_update_poll(void)
+{
+	if (bg_upd_running) {
+		if (__atomic_load_n(&bg_upd_done, __ATOMIC_ACQUIRE))
+			bg_update_finish();
+		return;
+	}
+	if (bg_upd_started_once || bg_upd_showcase_active || !sd_ok || power_req || reset_req)
+		return;
+	if (bg_upd_delay_frames > 0) {
+		bg_upd_delay_frames--;
+		return;
+	}
+	wiilink_state_t ws = wiilink_state();
+	if (ws == WL_STATE_CONNECTING || ws == WL_STATE_OFFLINE)
+		return;
+	if (ws == WL_STATE_ONLINE) {
+		if (wiilink_busy() || wiilink_client_active())
+			return;
+		bg_upd_own_net = 0;
+	} else {
+		bg_upd_own_net = 1;
+	}
+	/* Read github.txt on main thread so the worker never touches SD/FAT. */
+	if (!github_config()) {
+		bg_upd_started_once = true;
+		return;
+	}
+	bg_upd_started_once = true;
+	__atomic_store_n(&bg_upd_stop, 0, __ATOMIC_RELEASE);
+	__atomic_store_n(&bg_upd_done, 0, __ATOMIC_RELEASE);
+	if (LWP_CreateThread(&bg_upd_thread, bg_upd_worker, NULL,
+	                     net_worker_stack, sizeof net_worker_stack, 40) >= 0) {
+		bg_upd_running = true;
+	}
+}
+
 static void wiilink_before_sd_io(void)
 {
 	thumbs_close();
@@ -2571,6 +2738,12 @@ static void wiilink_after_sd_io(void)
 static void wiilink_service(void)
 {
 #if !defined(FORWARDER) && !defined(GECKO_BOOT)
+	if (bg_upd_running) {
+		if (__atomic_load_n(&bg_upd_done, __ATOMIC_ACQUIRE))
+			bg_update_finish();
+		else
+			return;
+	}
 	list_t *l = &lists[tab];
 	static const char *tab_names[T_COUNT] = { "GAMES", "SYSTEM" };
 	wiilink_env_t env = {
@@ -2902,6 +3075,7 @@ static bool cycle_system_item(entry_t *e, int dir)
 		return true;
 	}
 	if (e->action == A_WIILINK) {
+		bg_update_cancel();
 		wiilink_toggle_or_retry();
 		return true;
 	}
@@ -2952,6 +3126,11 @@ static void update_card(const char *status, const Release *r, const char *hint)
 
 static void check_updates(void)
 {
+	bg_update_cancel();
+#if !defined(FORWARDER) && !defined(GECKO_BOOT)
+	bg_upd_started_once = true;
+#endif
+	update_toast_timer = 0;
 	const char *result = "SET GITHUB.TXT ON SD";
 	Release r;
 	if (!sd_ok) result = "NO SD CARD";
@@ -2963,8 +3142,13 @@ static void check_updates(void)
 		int state = check_release(&r, github_fetch);
 		result = state == -2 ? "CHECK NETWORK AND CLOCK" :
 		         state == -1 ? "UNTRUSTED RELEASE" : "ALREADY UP TO DATE";
+		if (state == 0) {
+			update_notify_reset(&bg_upd_notify);
+		}
 		if (state > 0) {
 			unsigned v = number(r.version);
+			update_notify_set_available(&bg_upd_notify, v, &r);
+			bg_upd_notify.toast_pending = 0;
 			char label[32];
 			snprintf(label, sizeof label, "VERIFIED  V%u.%u.%u", v/10000, v/100%100, v%100);
 			int released = 0;
@@ -2985,7 +3169,9 @@ static void check_updates(void)
 							/* Drop cached FAT sectors before reporting success. */
 							fatUnmount("sd:");
 							sd_ok = fatMountSimple("sd", &__io_wiisd);
-							result = sd_ok && staged_image(&r, (void*)APP_BASE) ?
+							bool staged = sd_ok && staged_image(&r, (void*)APP_BASE);
+							if (staged) update_notify_reset(&bg_upd_notify);
+							result = staged ?
 							         "READY - RESTART TO TRY" : "CHECK SD BEFORE RESTART";
 						}
 					}
@@ -3377,6 +3563,7 @@ int main(int argc, char **argv)
 			if ((k & K_B) && tab == T_GAMES && library >= 0) games(active_folder ? library : library == ARCADE_TATE ? ARCADE : -1, 0, false);
 #ifndef FORWARDER
 			else if (menu_root_back_to_title(tab, library, active_folder, k)) {
+				bg_update_cancel();
 				audio_play_sfx(SFX_CANCEL);
 				bgm_allowed = false;
 				bgm_stop();
@@ -3413,6 +3600,7 @@ int main(int argc, char **argv)
 			incomplete = 0;
 		}
 
+		bg_update_poll();
 		wiilink_service();
 		draw();
 		flip();

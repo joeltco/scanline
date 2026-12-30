@@ -22,6 +22,7 @@ static int ab_swap_guard, wake_release, orientation;
 static char message[64];
 #define RELEASE_FRAMES 3
 #define wiilink_busy() 0
+#define bg_update_cancel() ((void)0)
 #define wiilink_before_sd_io() ((void)0)
 #define wiilink_shutdown() ((void)0)
 #define wiilink_init() ((void)0)

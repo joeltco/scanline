@@ -41,6 +41,59 @@ int check_release(Release *r, Fetch get) {
     return -1;
   return number(r->version) > BUILD_ID;
 }
+void update_format_version(unsigned version, char out[16]) {
+  snprintf(out, 16, "V%u.%u.%u", version / 10000u, (version / 100u) % 100u,
+           version % 100u);
+}
+void update_notify_reset(UpdateNotify *n) {
+  if (!n)
+    return;
+  memset(n, 0, sizeof *n);
+  n->state = UPD_STATE_IDLE;
+}
+void update_notify_set_available(UpdateNotify *n, unsigned version,
+                                 const Release *r) {
+  if (!n)
+    return;
+  update_notify_reset(n);
+  if (version <= BUILD_ID || version > 999999u)
+    return;
+  n->state = UPD_STATE_AVAILABLE;
+  n->version = version;
+  update_format_version(version, n->version_str);
+  snprintf(n->toast_horiz, sizeof n->toast_horiz,
+           "UPDATE %s AVAILABLE - SEL > SYSTEM", n->version_str);
+  snprintf(n->toast_tate, sizeof n->toast_tate, "UPDATE %s - SEL > SYSTEM",
+           n->version_str);
+  if (r)
+    n->release = *r;
+  n->toast_pending = 1;
+}
+int update_notify_check(UpdateNotify *n, Fetch get) {
+  if (!n || !get)
+    return -2;
+  Release r;
+  memset(&r, 0, sizeof r);
+  int rc = check_release(&r, get);
+  if (rc > 0) {
+    update_notify_set_available(n, number(r.version), &r);
+    return 1;
+  }
+  update_notify_reset(n);
+  n->state = rc == 0 ? UPD_STATE_UP_TO_DATE : UPD_STATE_FAILED;
+  return rc;
+}
+int update_notify_available(const UpdateNotify *n) {
+  return n && n->state == UPD_STATE_AVAILABLE && n->version > BUILD_ID &&
+         n->version_str[0] != 0;
+}
+int update_notify_take_toast(UpdateNotify *n, int tate, char *out, size_t cap) {
+  if (!update_notify_available(n) || !n->toast_pending || !out || !cap)
+    return 0;
+  n->toast_pending = 0;
+  snprintf(out, cap, "%s", tate ? n->toast_tate : n->toast_horiz);
+  return 1;
+}
 #define SLOTS(ext)                                                             \
   {HOME_DIR "factory." ext, HOME_DIR "slot1." ext, HOME_DIR "slot2." ext}
 static const char *const image[] = SLOTS("dol"),

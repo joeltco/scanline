@@ -1,7 +1,6 @@
 #if !defined(FORWARDER) && !defined(GECKO_BOOT)
-static unsigned char art_stack[96 * 1024] ATTRIBUTE_ALIGN(32);
-
 static void art_dialog(void) {
+  bg_update_cancel();
   if (!sd_ok || wiilink_busy()) {
     strcpy(message, sd_ok ? "WIILINK BUSY" : "CHECK SD CARD");
     message_timer = 180;
@@ -83,8 +82,8 @@ static void art_dialog(void) {
       break;
     wiilink_before_sd_io();
     wiilink_shutdown();
-    if (LWP_CreateThread(&thread, art_run, NULL, art_stack, sizeof art_stack,
-                         65) < 0) {
+    if (LWP_CreateThread(&thread, art_run, NULL, net_worker_stack,
+                         sizeof net_worker_stack, 65) < 0) {
       art.result = "CANNOT START DOWNLOAD";
       wiilink_init();
       wiilink_after_sd_io();

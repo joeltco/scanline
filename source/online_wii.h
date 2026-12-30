@@ -80,6 +80,7 @@ static const char *online_pad_label(void)
 static void run_online_menu_ex(const char *host_rom_path, const char *host_patch_path,
                                bool start_private, const char *showcase_mode, bool tate_ui)
 {
+	bg_update_cancel();
 	if (wiilink_busy()) {
 		strcpy(message, "WIILINK BUSY");
 		message_timer = 180;
@@ -372,6 +373,40 @@ static bool maybe_run_online_showcase(void)
 	while (n && (mode[n - 1] == '\n' || mode[n - 1] == '\r' || mode[n - 1] == ' '))
 		mode[--n] = 0;
 	if (!mode[0]) return false;
+
+	if (!strcmp(mode, "demo:update-horiz") || !strcmp(mode, "demo:update-horiz-bar") ||
+	    !strcmp(mode, "demo:update-sys-horiz") || !strcmp(mode, "demo:update-tate") ||
+	    !strcmp(mode, "demo:update-tate-bar") || !strcmp(mode, "demo:update-sys-tate")) {
+		bool is_tate = (!strcmp(mode, "demo:update-tate") ||
+		                !strcmp(mode, "demo:update-tate-bar") ||
+		                !strcmp(mode, "demo:update-sys-tate"));
+		bool is_sys = (!strcmp(mode, "demo:update-sys-horiz") ||
+		               !strcmp(mode, "demo:update-sys-tate"));
+		bool show_toast = (!strcmp(mode, "demo:update-horiz") ||
+		                   !strcmp(mode, "demo:update-tate"));
+		bg_upd_showcase_active = true;
+		bg_upd_started_once = true;
+		update_notify_set_available(&bg_upd_notify, BUILD_ID + 1u, NULL);
+		bg_upd_notify.toast_pending = 0;
+		update_toast_timer = show_toast ? 36000 : 0;
+		if (is_tate) games(ARCADE_TATE, 0, true);
+		else games(-1, 0, true);
+		tab = is_sys ? T_SYSTEM : T_GAMES;
+		if (is_sys) {
+			list_t *sl = &lists[T_SYSTEM];
+			for (int i = 0; i < sl->n; i++) {
+				if (sl->e[i].action == A_UPDATE) {
+					sl->sel = i;
+					break;
+				}
+			}
+		}
+		while (!power_req && !reset_req) {
+			draw();
+			flip();
+		}
+		return true;
+	}
 
 	if (!strcmp(mode, "demo:game-action") || !strcmp(mode, "demo:mods-picker") ||
 	    !strcmp(mode, "demo:snes-game-action") || !strcmp(mode, "demo:snes-mods-picker") ||

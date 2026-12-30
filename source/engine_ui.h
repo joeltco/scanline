@@ -33,6 +33,7 @@ static int engine_poll(unsigned bytes) {
   return engine_stop;
 }
 static void engine_dialog(void) {
+  bg_update_cancel();
   if (!sd_ok || wiilink_busy()) {
     strcpy(message, sd_ok ? "WIILINK BUSY" : "CHECK SD CARD");
     message_timer = 180;
