@@ -1,0 +1,27 @@
+Scanline 2.3.4 distribution inventory, 2026-12-29
+
+Keep this directory and LICENSE with the launcher. Supply the complete
+Scanline-2.3.4-source.zip alongside the binaries, including on any mirror.
+Preserve access for each version offered by the updater. The source ZIP
+contains the build scripts, public verification key, launcher and loader,
+port settings, patch generator, tests and checksummed dependency sources.
+The private signing key is never distributed. Rebuild with your own key
+pair for modified applications.
+
+* Scanline and the adapted Dimok and Segher booter use GPL version 2.
+  Scanline integrates the DOL loader and a custom return stub. See LICENSE,
+  credits and bsd for individual attributions and ELF code terms.
+* BearSSL uses the MIT license. FatFs and libdvm carry the FatFs and
+  ZPL 2.1 notices. Their archives are in deps.
+* libogc 3.2.1 includes the controller and network libraries. See libogc,
+  network, bsd and wiiuse, including the independent module exception
+  in section 18. The upstream library sources are in deps/libogc.tgz.
+* See newlib, GCC-runtime and GPL-3.0 for toolchain terms and exceptions.
+  The PNG and zlib notices cover the image decoder and compression.
+* The font and CC0 effects are credited in credits. scripts/icon.c draws
+  the original logo. The thumbnail lookup table contains only numerical
+  name fingerprints and availability flags derived from public listings.
+  Revision IDs are recorded in source/catalog.h. No images from these
+  listings are supplied. See README.md for the voluntary download service.
+* See Video and Ports for the patch lists and excluded external programs.
+  Never add a populated SD snapshot to these archives.

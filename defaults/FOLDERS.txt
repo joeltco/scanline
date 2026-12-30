@@ -1,0 +1,91 @@
+SCANLINE | Game and BIOS folders
+Paths start at the SD card root. Supply your own games, firmware and
+compatible programs. See apps/menu240/QUICKSTART.txt for port setup.
+Use the named folders directly. Do not put games in menu240.
+
+Console                    Folder and example formats
+NES                        fceugx/roms/NES                 .nes .zip
+                           US, Europe, Japan, Revisions, Translations
+Famicom Disk System        fceugx/roms/FDS                 .fds .zip
+                           or its Translations folder
+SNES                       snes9xgx/roms                   .sfc .smc
+Game Boy                   vbagx/roms/GB                   .gb .sgb
+Game Boy Color             vbagx/roms/GBC/Licensed         .gbc
+                           vbagx/roms/GBC/Translations
+Game Boy Advance           vbagx/roms/GBA                  .gba
+Genesis                    genplus/roms                    .md .gen
+Sega CD                    genplus/roms/Sega CD            .cue .iso
+PlayStation                wiisxrx/isos                    .cue .chd .pbp
+Keep disc tracks with their CUE, one folder per disc. Keep Genesis
+and FDS games directly in their designated folders. Existing single
+legacy NES and FDS packs stay in place on upgrade. menu240/exact/
+mirrors GX paths only for optional duplicate-name launch overrides.
+
+Under roms/                Folder and example formats
+Game Gear                  gamegear (.gg, .sms, .zip), GGMS-192 and
+                           GGMS-224 are subfolders of gamegear
+Master System              sms (.sms)
+Neo Geo Pocket             ngp/Mono (.ngp), ngp/Color (.ngc, .ngpc)
+TurboGrafx / SuperGrafx    pce, sgx (.pce)
+Atari                      a2600 (.a26), a5200 (.a52), a7800 (.a78)
+Lynx / WonderSwan Color    lynx (.lnx), wsc (.wsc)
+MSX / MSX2                 msx, msx2 (.rom)
+These folders also accept .zip. Turn on Show Hidden Files to see
+.extras inside each one. Park unused archives there, including original
+Lynx ZIPs in roms/lynx/.extras/raw. These are ignored by the menu.
+Active BIOS files go below, outside .extras.
+
+Arcade ZIP sets            Put each ZIP in ONE hardware folder
+roms/arcade/               classic, cps1, cps2, mame, neogeo
+roms/arcade/TATE/          classic, cps1, cps2, mame
+Open Arcade > TATE for the rotated menu. MAME is grouped with Classics
+in horizontal mode. Keep short ZIP names and parent sets together.
+Place neogeo.zip in roms/arcade/neogeo. Keep qsound.zip, qsound_hle.zip,
+namco51.zip or namco54.zip beside sets needing them. Both orientations
+share menu240/arcade/system but use distinct emulator profiles.
+Optional menu240/arcade-titles.tsv and menu240/arcade-tate-titles.tsv
+each limit that view to listed games (ZIP filename, tab, display title).
+Use unique filenames per view. Omit BIOS and parent-only archives.
+
+DOS / PC FPS               Under roms/pcfps/
+prboom                     DOOM.WAD, DOOM2.WAD and other WADs
+quake/id1                  pak0.pak, pak1.pak
+quake/hipnotic, quake/rogue  expansion pak0.pak
+wolf3d/wl6                 Wolfenstein data including vswap.wl6
+wolf3d/sod, wolf3d/sd2, wolf3d/sd3  Spear data including vswap.sod
+blood                      BLOOD.INI or CRYPTIC.INI and game data
+duke3d                     DUKE3D.GRP, optional duke3d/music
+sw                         SW.GRP, optional sw/music
+See QUICKSTART for all companion files. Homebrew uses apps/name/boot.dol
+or boot.elf. WiiWare requires installed channels, not an SD ROM folder.
+
+BIOS and machine files     Use unpacked files unless specified above
+FDS                        fceugx/disksys.rom
+Sega CD                    genplus/bios/bios_CD_U.bin (US)
+                           bios_CD_E.bin (Europe), bios_CD_J.bin (Japan)
+Genesis optional           genplus/bios/bios_MD.bin
+PlayStation                wiisxrx/bios/SCPH5501.BIN or SCPH1001.BIN (US)
+                           Japan ends in 0, Europe in 2. Use matching dumps.
+Atari 5200                 menu240/a5200/system/5200.rom
+Lynx                       menu240/lynx/system/lynxboot.img
+Atari 7800 optional        menu240/a7800/system/7800 BIOS (U).rom or
+                           7800 BIOS (E).rom
+Game Gear optional         menu240/gamegear/system/bios.gg
+Master System optional     menu240/sms/system/bios_U.sms, bios_E.sms
+                           or bios_J.sms
+blueMSX                    menu240/msx/system and menu240/msx2/system
+In each, copy the matching Databases/ XML files and Machines/ tree.
+MSX needs Machines/MSX/config.ini and Machines/Shared Roms/MSX.rom
+and PHILIPSDISK.rom. MSX2 uses Machines/MSX2/config.ini and its own
+Machines/Shared Roms/ with MSX2.rom, MSX2EXT.rom, MSX2PMUS.rom,
+MOONSOUND.rom, PHILIPSDISK.rom and XBASIC2.rom for that configuration.
+Other configurations can reference different files. Keep original names.
+The supplied profiles use menu240/<profile>/system. Both Pocket models
+share ngp and both PC Engine cartridge platforms share pce. Existing
+custom system_directory settings take precedence. Listing a game does
+not verify its firmware.
+
+Optional check from a fresh SD ZIP installation with Python 3
+    python3 apps/menu240/scripts/check_bios.py .
+This reports file presence for default console paths, including regional
+alternatives. Absent files for systems you do not play are fine.

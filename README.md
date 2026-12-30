@@ -1,0 +1,316 @@
+# Scanline 2.3.4 for Wii
+
+## Quick start
+
+**Download only Scanline-2.3.4-SD.zip** from the release's Assets list.
+Skip GitHub's Source code (zip/tar.gz), the green Code button, the source
+ZIP and individual update files. The SD ZIP has everything for the menu.
+
+You need a Wii with the Homebrew Channel already installed, a Wii Remote,
+a writable FAT32 SD card and a TV or converter that accepts NTSC 240p.
+The menu works offline. No settings file or channel installation is needed.
+
+1. Back up the card to your computer. If you already have apps/menu240
+   or a menu240 settings folder, stop and see Updates below.
+2. On a fresh card, extract the entire SD ZIP to the card root.
+   You should see apps, codes, menu240, roms and console folders.
+   Check for apps/menu240/boot.dol, factory.dol and factory.sig.
+   Never replace an existing folder or file.
+   Open FOLDERS.txt at the card root for game and BIOS paths.
+
+       SD card
+       |-- apps/menu240/
+       |   |-- boot.dol
+       |   |-- factory.dol
+       |   |-- factory.sig
+       |   |-- icon.png
+       |   `-- meta.xml
+       |-- codes/
+       |-- menu240/
+       |-- roms/
+       `-- FOLDERS.txt
+
+3. Safely eject the card. With the Wii off, insert it and turn on the Wii.
+   Open the Homebrew Channel, select **Scanline**, then choose **Load**.
+   At PRESS ANY BUTTON, tap A. Use the D-pad to move, A to open, B to
+   return and + or - to switch between Games and System.
+
+## WiiWare 240p
+
+Games > WiiWare 240p supports these US base channels only.
+
+    WR9E  Mega Man 9
+    WRXE  Mega Man 10
+    WF4E  Final Fantasy IV The After Years
+
+Each needs the matching revision installed on this Wii with its ticket,
+working IOS251 with Xbox fakemote and an existing compatible Scanline
+helper at sd:/apps/menu240/gecko-boot.dol. Its required SHA-256 is
+c49ab9a6c06887721117c8a228f303c68b0b576648325e742fc0c47f0407e7f4.
+The helper is excluded pending redistribution permission. A clean card
+alone cannot launch these channels. No games, NAND or IOS are included
+or installed. HOME pauses. Confirm Exit to Scanline to quit.
+
+The signed menu includes all three 240p, deflicker-off and nearest
+filter lists. At startup and before launch it creates missing files at
+sd:/codes/ID.gct and checks exact bytes. No patch download is needed.
+If a GCT conflicts, back it up and move it out of codes while the Wii
+is off. Restart to recreate the missing file. Check free space and the
+write lock on errors. The menu blocks unknown helpers and conflicting
+codes. The helper rejects missing channels, other revisions and IOS251
+failures. There is no stock video fallback.
+
+## PC shooters and other emulators
+
+The menu includes configuration profiles and folders. It does not contain
+the emulator programs, game files, BIOS, music, artwork or saves. A game
+appearing in the list means its entry file was found. It can still need
+a program or additional data. Use compatible Wii ports with 240p output
+and filtering off. Generic builds may lack the pause menu or return path.
+
+Already have the matching Scanline programs on a personal SD backup?
+On a computer with Python 3.10 or later, open apps/menu240/scripts on the
+fresh card and run this command with the two paths changed to your own.
+
+    python3 import_ports.py "/path/to/backup" "/path/to/new/card"
+
+It recognizes 31 emulator and port builds and the optional Gecko helper
+by SHA-256. It copies only matching programs to empty destinations.
+It skips unknown builds and existing files. It never copies games, saves,
+settings or firmware. Keep your backup. Only use programs you may use.
+There is no bundled engine downloader or automatic engine update service.
+
+For DOS / PC FPS, place programs in apps/retroarch-pcfps. Each filename
+is the engine name below followed by _libretro_wii.dol. For example,
+Blood uses nblood_libretro_wii.dol. Copy your own unpacked game files
+under roms/pcfps using the folders below. On FAT32 letter case is ignored.
+
+  prboom    prboom/DOOM.WAD, DOOM2.WAD, TNT.WAD, PLUTONIA.WAD,
+            HERETIC.WAD or HEXEN.WAD. For expansions add sigil.wad
+            beside DOOM.WAD, nerve.wad beside DOOM2.WAD or HEXDD.WAD
+            beside HEXEN.WAD. Keep the supplied .m3u files.
+  tyrquake  quake/id1/pak0.pak and pak1.pak for full Quake.
+            Add hipnotic/pak0.pak or rogue/pak0.pak under quake.
+  ecwolf    wolf3d/wl6 for Wolfenstein 3D. Put Spear of Destiny in
+            wolf3d/sod and its mission packs in wolf3d/sd2 and sd3.
+            Each needs audiohed, audiot, gamemaps, maphead, vgadict,
+            vgagraph, vgahead and vswap with .wl6 or .sod extensions.
+  nblood    blood/BLOOD.INI, BLOOD.RFF, SOUNDS.RFF, GUI.RFF,
+            SURFACE.DAT, VOXEL.DAT, TILES000.ART through TILES017.ART
+            and the matching port's nblood.pk3. For Cryptic Passage
+            add CRYPTIC.INI, CP01.MAP through CP09.MAP, CPSL.MAP,
+            CPBB01.MAP through CPBB04.MAP, CPART07.AR_ and CPART15.AR_.
+  eduke32   duke3d/DUKE3D.GRP. Keep DUKE.RTS and music alongside it.
+  voidsw    sw/SW.GRP. Keep SW.RTS and music alongside it.
+
+Open DOS / PC FPS again to rescan. No title list is required. Existing
+menu240/pcfps-titles.tsv entries take priority. The matching ports use
+32 kHz audio and menu240/pcfps/saves and states. Some engines only offer
+in-game saves. On GameCube press Start and Z together to pause. Choose
+Return to Menu240, then A to confirm or B to cancel. Save before exiting.
+For arcade sets, use roms/arcade/cps1, cps2, classic, mame or neogeo.
+For vertical games use the matching subfolder under roms/arcade/TATE
+except neogeo. Without a custom title map, ZIP names become titles.
+Keep required parent sets beside games. For Game Boy Color use
+vbagx/roms/GBC/Licensed.
+
+The signed menu creates missing folders and profiles at startup. It keeps
+existing settings, remaps, playlists and saves. Back up before updating.
+
+## Your first game
+
+Console names and folders appear even on an empty card. No games are
+included. If CHECK ROM FOLDER appears, verify the folder and card. Press B to go back.
+
+Download Missing Thumbnails
+
+Scanline shows title screens above gameplay on the right, or side by
+side on a rotated TATE screen. On opening the first populated supported
+game list, choose Download or Skip. System > Download Missing Thumbnails
+offers the same action at any time. Back cancels. Repeat to resume.
+
+Download scans supported consoles and both arcade views on this SD.
+Only matching missing slots request images. The HTTPS server at
+thumbnails.libretro.com sees your IP and each requested system, title
+and image type. Many matches can reveal much of your collection. No
+games, paths, hashes or library file are sent. WiiLink pauses during
+downloads. Allow at least 1 MiB free plus space for each 9,136-byte
+image and FAT allocation. Check Wi-Fi and the Wii date if offline.
+
+Use exact Libretro names including region, for example Super Mario
+Bros. (World).nes. Untagged names try a single unambiguous common
+region. Arcade ZIPs use a limited parent ID table including galaga,
+pacman and 1942. Unknown clones, unmatched names, PC FPS, WiiWare and
+homebrew stay local. Missing images keep placeholders. Existing M24T
+packs under menu240/thumbs take priority. The cache subfolder holds
+only downloaded images. Delete that cache to reclaim space. Remove
+menu240/art-offered to show the initial question again.
+
+Libretro documents playlist and individual downloads at
+https://docs.libretro.com/guides/roms-playlists-thumbnails/
+and naming at https://github.com/libretro-thumbnails/libretro-thumbnails
+Checked 2026-12-29. This optional client uses serial individual GETs
+with a one-second gap and stops on service errors. No separate grant
+to redistribute images was found. Use only images you have permission
+to use. No game artwork is supplied. Service availability may change.
+
+
+To try NES, power down before removing the card. Install FCE
+Ultra GX separately and add a compatible game you have permission to use.
+Here is an example of both paths, starting at the top of the card.
+
+    apps/fceugx/boot.dol
+    fceugx/roms/NES/Game.nes
+
+Keep the emulator separate from Scanline. Eject, reinsert and launch
+Scanline again. Open Nintendo (NES) and look for Game. An empty list?
+Check the spelling, file extension and folder depth. A listed game still
+needs its emulator to run. Game video settings depend on the emulator.
+
+To leave, go to System and choose Homebrew Channel or Wii Menu. Follow
+the prompts. The initial PIN is 0000. Use System > Change PIN to change it.
+
+## Start Scanline when I turn on my Wii (optional)
+
+Already starts on power-up? Keep your setup. Otherwise the default is
+Homebrew Channel. Scanline cannot detect or configure Priiloader for you.
+
+Only continue on an original Wii with Priiloader 0.10.0 already working.
+Test Scanline from Homebrew Channel first. From power off, hold RESET
+while turning on the Wii until Priiloader opens. Use your usual password.
+If absent, locked, unfamiliar or different, stop and use Homebrew Channel.
+
+1. Photograph Settings. Keep Return to, protections and all other options
+   unchanged. If Installed File already launches Scanline, skip to step 3.
+   If another file or forwarder is installed, or you are unsure the slot
+   is empty, stop. The SD app list does not show what occupies the slot.
+2. Only with an empty slot and stable power, open Load/Install File.
+   Highlight the SD Scanline entry (apps/menu240/boot.dol). A immediately
+   writes the loader to Wii memory and can overwrite an existing file.
+   Press B to cancel or A only if you want this. After a successful install,
+   press B and try Installed File from the main menu. If it fails, stop.
+   Reopen Priiloader with RESET.
+3. Only if you want Scanline instead of your current startup, open Settings.
+   Use left/right to set Autoboot to Installed File. Select save settings,
+   press A and check for done. Power cycle with the SD inserted. Keep the
+   card and signed files in place. Return to may also follow Autoboot.
+
+Recovery and undo, even with a blank screen or missing card
+Hold RESET at power-on. Choose System Menu for one boot. To undo, restore
+the photographed Autoboot value and save. Only if you filled an empty slot
+and nothing else uses it, Load/Install File > 2 deletes that installed copy.
+Never delete an existing forwarder. Removing the SD alone cannot undo this.
+
+## If something looks wrong
+
+- Missing icon or app? Check the SD card is selected in Homebrew Channel.
+  Look for apps/menu240/boot.dol directly on the card. Move the inner
+  menu240 folder out of any Scanline-2.3.4-SD or apps/apps wrapper.
+  A ZIP left unopened on the card cannot launch.
+- Menu fails to load? Keep boot.dol, factory.dol and factory.sig together
+  from one release. Restore the matching set from backup if needed.
+- Blank picture after Load? Check the whole video path supports NTSC
+  240p, including any adapter or scaler. A 480p picture alone is no test.
+
+## Updates
+
+Keep your current installation, settings and saves. Back up the whole
+card first. Never extract a fresh install over an existing installation.
+Use a separate card to try this version if you already use menu240.
+
+This build has no online release location configured. If you see
+SET GITHUB.TXT ON SD, leave it alone and wait for a configured release.
+When available, connect the Wii to the internet, open System > Check for
+Updates and review the verified version. With default controls, press A
+to install or B to cancel. Keep power on and the card inserted. Restart
+only after READY - RESTART TO TRY. If verification fails, keep your
+working copy and wait for a verified update.
+
+After restarting, press a button at the Scanline title screen to keep
+the trial. If the trial fails before that, restart again to return to
+the previous signed version. Never edit slot files. The updater changes
+the menu and supplies missing defaults. It leaves the original loader,
+Homebrew Channel metadata, external programs and existing files in place.
+Check the running version inside Scanline. The channel label may be older.
+
+## Package contents
+
+The SD ZIP includes the launcher, profiles, playlists, local import script and documentation. Supply your own emulators and games. The three WiiWare video patches are included. Helpers, artwork and console modifications are excluded.
+
+## Source
+
+Run ./build.sh with Bash, Podman, Python 3 and Python cryptography. It validates the bundled source archives and uses the pinned devkitPPC image. Run bash tests/run.sh after extracting dependencies with the build script. The crash build identifier is generated at build time. The signing key is external. For a personal build, generate your own P-256 key pair, replace release.pub before building and sign using scripts/sign.py with a protected key outside the checkout. A loader accepts only images signed for its own public key.
+
+See LICENSE and notices for component terms and credits.
+
+## Why setup stays manual
+
+[Priiloader 0.10.0](https://github.com/DacoTaco/priiloader/releases/tag/0.10.0)
+and the [upstream README](https://github.com/DacoTaco/priiloader/blob/c565dab546a80b8eab570405f585510c76e4e617/README.md)
+describe boot choices. The [official helper](https://github.com/DacoTaco/priiloader/blob/c565dab546a80b8eab570405f585510c76e4e617/tools/LoadPriiloader/source/main.cpp)
+can request the menu for one reboot. I found no supported external interface
+to identify the installed target, back it up or persist a new autoboot choice.
+The [file menu](https://github.com/DacoTaco/priiloader/blob/0.10.0/src/priiloader/source/main.cpp#L1552-L1711)
+can delete the previous file before writing its replacement.
+[Settings](https://github.com/DacoTaco/priiloader/blob/0.10.0/src/priiloader/source/main.cpp#L875-L957)
+and [RESET at boot](https://github.com/DacoTaco/priiloader/blob/0.10.0/src/priiloader/source/main.cpp#L2521-L2523)
+remain under the console owner's control. Scanline's [loader](bootstrap/main.c)
+reads a [verified image](source/update.c) from [the SD app folder](source/update.h).
+Installing factory.dol directly would skip that loader.
+
+## Release checks
+
+After signing, run `python3 scripts/package.py` from the project root.
+It uses the reviewed source list in `scripts/inputs.txt`, generates the
+three root codes, checks both archives and invokes `tests/release.py`.
+Verify with `cd dist && sha256sum -c SHA256SUMS`. The two update assets
+remain scanline.dol and scanline.sig. The signature covers the embedded
+codes. The SD copies are compared against those bytes before each launch.
+
+The 2.3.3 updater accepts the signed 2.3.4 trial using local files.
+Host tests cover interruption, rollback, PIN handling, FPS discovery,
+arcade folders, settings preservation and all three video lists.
+The online endpoint is unconfigured. No physical CRT measurement is
+claimed. Game tests require separately supplied ports and game data.
+
+The optional integration test `bash tests/art.sh` uses the extracted
+SD ZIP and invented empty game fixtures. It contacts Libretro for four
+images, retrying missing slots up to twice. It needs host libpng,
+unzip and the extracted BearSSL dependency. Keep the printed temporary
+folder private. Live thumbnail availability varies. The menu retries
+only on request. The bundled catalog contains name fingerprints from
+public libretro-thumbnails Git trees. See scripts/art_index.py for the
+input format and source/catalog.h for revisions.
+
+### Maintainer procedure for 2.3.4
+
+Use a clean checkout. Run the following locally with the protected
+P-256 key matching release.pub. Keep the key outside any build or CI
+workspace. The script makes no release or repository changes on GitHub.
+
+    CRASH_BUILD=scanline-1798589943886632304 bash scripts/release.sh /path/to/private-key
+    python3 tests/endpoint.py
+
+The build identifier above reproduces this release only. For a new
+binary use a fresh identifier, increase the version and BUILD_ID, and
+update metadata, asset names, signature note and tests together.
+Retain the ELF privately for decoding sd:/crashlogs. The endpoint test
+requires OpenSSL, the two prior 2.3.3 ZIPs in dist, and the host tests'
+BearSSL build. It uses a temporary loopback TLS certificate and a mock
+release redirect. No GitHub credentials or external server are involved.
+
+After owner approval, use a public stable release tagged v2.3.4. Keep
+Scanline-2.3.4-source.zip with Scanline-2.3.4-SD.zip, SHA256SUMS,
+scanline.sig and scanline.dol. See notices/Distribution. Never replace
+an existing version's payload. Before enabling the endpoint, compare
+anonymous downloads at both paths against the local signed pair.
+
+    https://github.com/OWNER/REPO/releases/latest/download/scanline.sig
+    https://github.com/OWNER/REPO/releases/download/v2.3.4/scanline.dol
+
+Only after verifying the approved destination, put its OWNER/REPO on
+one line in apps/menu240/github.txt on the card. Do not include a URL,
+token or password. For new installations include that same text file
+in the approved SD distribution and rerun archive and installation
+checks. Verify an update from a previous release on a spare card before
+advertising live updates. No repository is selected in this package.

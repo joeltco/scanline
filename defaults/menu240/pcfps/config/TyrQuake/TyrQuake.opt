@@ -1,0 +1,6 @@
+tyrquake_analog_deadzone = "15"
+tyrquake_framerate = "60"
+tyrquake_invert_y_axis = "enabled"
+tyrquake_resolution = "320x240"
+tyrquake_rumble = "disabled"
+tyrquake_sound_samplerate = "32000"

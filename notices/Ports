@@ -1,0 +1,14 @@
+The public archives include configuration text and playlist references.
+No external port binary, core library or commercial resource is licensed
+or supplied by this package. The optional local copy utility uses hashes
+for identification only. Do not redistribute your populated card.
+
+For maintainers, before adding binaries, identify the exact sources and
+license of every linked component, including runtime libraries, frontend,
+local patches and embedded resources. Preserve copyright, license and
+modification notices. Include corresponding source and build scripts for
+copyleft components. Check source and asset terms separately for embedded
+PrBoom data, ECWolf resources and nblood.pk3. Review the Build source
+terms in BUILDLIC.TXT for NBlood, EDuke32 and VoidSW, including notices
+and distribution restrictions. Verify combined distribution rights with
+the frontend. The Gecko handler and multidol require separate clearance.
