@@ -481,6 +481,119 @@ static int present(const char *path)
 	return !stat(path, &st) && S_ISREG(st.st_mode) && st.st_size > 0;
 }
 
+static const char *find_cfg_line(const char *buf, const char *needle)
+{
+	size_t nlen = strlen(needle);
+	const char *p = buf;
+	while ((p = strstr(p, needle)) != NULL) {
+		int start_ok = (p == buf || p[-1] == '\n');
+		char after = p[nlen];
+		int end_ok = (after == '\0' || after == '\n' || after == '\r');
+		if (start_ok && end_ok) return p;
+		p += 1;
+	}
+	return NULL;
+}
+
+/* Auto-migrate old shipped v2.3.x arcade CRT viewport defaults to exact 1:1
+ * 224-in-240 centering (height=224, y=8) without wiping custom user settings. */
+static int migrate_arcade_cfg(const char *path, int tate)
+{
+	static char buf[16384], out[16896];
+	FILE *f = fopen(path, "rb");
+	if (!f) return 1;
+	size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+	int extra = fgetc(f);
+	fclose(f);
+	if (n == 0 || extra != EOF) return 1;
+	buf[n] = '\0';
+
+	if (!find_cfg_line(buf, "rgui_menu_theme_preset = \"sd:/menu240/scanline240.cfg\"") ||
+	    !find_cfg_line(buf, "video_fullscreen_y = \"240\""))
+		return 1;
+
+	size_t out_len = 0;
+	if (!tate) {
+		const char *ar = find_cfg_line(buf, "aspect_ratio_index = \"0\"");
+		if (!ar || strstr(buf, "custom_viewport_")) return 1;
+		const char *old_ar = "aspect_ratio_index = \"0\"";
+		const char *new_ar = "aspect_ratio_index = \"23\"";
+		const char *nl = strstr(buf, "\r\n") ? "\r\n" : "\n";
+		char vp[160];
+		int vplen = snprintf(vp, sizeof(vp),
+			"custom_viewport_width = \"640\"%s"
+			"custom_viewport_height = \"224\"%s"
+			"custom_viewport_x = \"0\"%s"
+			"custom_viewport_y = \"8\"%s",
+			nl, nl, nl, nl);
+		if (vplen <= 0 || (size_t)vplen >= sizeof(vp)) return 1;
+
+		const char *ov = find_cfg_line(buf, "input_overlay_enable = \"false\"");
+		size_t old_ar_len = strlen(old_ar), new_ar_len = strlen(new_ar);
+		size_t pre_len = (size_t)(ar - buf);
+		size_t rest_off = pre_len + old_ar_len;
+		if (ov && ov >= buf + rest_off) {
+			size_t mid_len = (size_t)(ov - (buf + rest_off));
+			size_t tail_len = n - (size_t)(ov - buf);
+			if (pre_len + new_ar_len + mid_len + (size_t)vplen + tail_len >= sizeof(out))
+				return 1;
+			memcpy(out + out_len, buf, pre_len); out_len += pre_len;
+			memcpy(out + out_len, new_ar, new_ar_len); out_len += new_ar_len;
+			memcpy(out + out_len, buf + rest_off, mid_len); out_len += mid_len;
+			memcpy(out + out_len, vp, (size_t)vplen); out_len += (size_t)vplen;
+			memcpy(out + out_len, ov, tail_len); out_len += tail_len;
+		} else {
+			size_t tail_len = n - rest_off;
+			int need_nl = (n > 0 && buf[n - 1] != '\n');
+			size_t nllen = need_nl ? strlen(nl) : 0;
+			if (pre_len + new_ar_len + tail_len + nllen + (size_t)vplen >= sizeof(out))
+				return 1;
+			memcpy(out + out_len, buf, pre_len); out_len += pre_len;
+			memcpy(out + out_len, new_ar, new_ar_len); out_len += new_ar_len;
+			memcpy(out + out_len, buf + rest_off, tail_len); out_len += tail_len;
+			if (need_nl) { memcpy(out + out_len, nl, nllen); out_len += nllen; }
+			memcpy(out + out_len, vp, (size_t)vplen); out_len += (size_t)vplen;
+		}
+	} else {
+		const char *vy = find_cfg_line(buf, "custom_viewport_y = \"0\"");
+		if (!vy ||
+		    !find_cfg_line(buf, "aspect_ratio_index = \"23\"") ||
+		    !find_cfg_line(buf, "custom_viewport_width = \"640\"") ||
+		    !find_cfg_line(buf, "custom_viewport_height = \"224\"") ||
+		    !find_cfg_line(buf, "custom_viewport_x = \"0\""))
+			return 1;
+		const char *old_vy = "custom_viewport_y = \"0\"";
+		const char *new_vy = "custom_viewport_y = \"8\"";
+		size_t pre_len = (size_t)(vy - buf);
+		size_t old_len = strlen(old_vy), new_len = strlen(new_vy);
+		size_t tail_len = n - (pre_len + old_len);
+		if (pre_len + new_len + tail_len >= sizeof(out)) return 1;
+		memcpy(out + out_len, buf, pre_len); out_len += pre_len;
+		memcpy(out + out_len, new_vy, new_len); out_len += new_len;
+		memcpy(out + out_len, vy + old_len, tail_len); out_len += tail_len;
+	}
+	out[out_len] = '\0';
+
+	char tmp[ROM_PATH];
+	if (snprintf(tmp, sizeof(tmp), "%s.scanline-new", path) >= (int)sizeof(tmp))
+		return 0;
+	f = fopen(tmp, "wb");
+	if (!f) return 0;
+	int failed = (fwrite(out, 1, out_len, f) != out_len);
+	if (fflush(f) || fclose(f) || failed) {
+		remove(tmp);
+		return 0;
+	}
+	if (rename(tmp, path) != 0) {
+		(void)remove(path);
+		if (rename(tmp, path) != 0) {
+			remove(tmp);
+			return 0;
+		}
+	}
+	return 1;
+}
+
 int setup_defaults(void)
 {
 	struct stat st;
@@ -521,6 +634,8 @@ int setup_defaults(void)
 			ok = 0;
 		}
 	}
+	if (!migrate_arcade_cfg(ARCADE_APP "retroarch.cfg", 0)) ok = 0;
+	if (!migrate_arcade_cfg(TATE_APP "retroarch.cfg", 1)) ok = 0;
 	return ok;
 }
 

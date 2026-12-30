@@ -28,7 +28,7 @@ files = {
     'LICENSE': 'LICENSE',
 }
 files.update({str(p): str(p) for p in Path('notices').iterdir()})
-with zipfile.ZipFile('dist/Scanline-2.3.10-SD.zip') as z:
+with zipfile.ZipFile('dist/Scanline-2.3.11-SD.zip') as z:
     assert sorted(z.namelist()) == sorted([app + k for k in files] + [f"codes/{t}.gct" for t in targets] + list(defaults()) + [d+"/" for d in folders()])
     for name, data in defaults().items():
         assert z.read(name) == data
@@ -38,6 +38,14 @@ with zipfile.ZipFile('dist/Scanline-2.3.10-SD.zip') as z:
             assert 'video_fullscreen_y = "240"' in txt, f'240p missing in {name}'
             assert 'video_smooth = "false"' in txt, f'video_smooth off missing in {name}'
             assert 'video_vfilter = "false"' in txt, f'deflicker-off missing in {name}'
+        # Exact 1:1 224-in-240 CRT centering on both Horizontal & TATE arcade profiles!
+        if name in ('apps/retroarch-arcade/retroarch.cfg', 'apps/retroarch-arcade-tate/retroarch.cfg'):
+            txt = data.decode('ascii')
+            assert 'aspect_ratio_index = "23"' in txt, f'custom aspect missing in {name}'
+            assert 'custom_viewport_width = "640"' in txt, f'viewport width missing in {name}'
+            assert 'custom_viewport_height = "224"' in txt, f'224p height missing in {name}'
+            assert 'custom_viewport_x = "0"' in txt, f'viewport x missing in {name}'
+            assert 'custom_viewport_y = "8"' in txt, f'8px top/bottom centering missing in {name}'
     # Bundled menu BGM must match source/bgm.c parse_wave() (32 kHz 16-bit stereo PCM).
     bgm = z.read('menu240/bgm.wav')
     assert bgm[:4] == b'RIFF' and bgm[8:12] == b'WAVE'
@@ -61,7 +69,7 @@ with zipfile.ZipFile('dist/Scanline-2.3.10-SD.zip') as z:
     for name, path in files.items():
         assert z.read(app + name) == Path(path).read_bytes(), name
     meta = ET.fromstring(z.read(app + 'meta.xml'))
-    assert meta.findtext('name') == 'Scanline' and meta.findtext('version') == '2.3.10'
+    assert meta.findtext('name') == 'Scanline' and meta.findtext('version') == '2.3.11'
     icon = z.read(app + 'icon.png')
     assert icon.startswith(b'\x89PNG\r\n\x1a\n')
     assert struct.unpack('>II', icon[16:24]) == (128, 48)
@@ -71,7 +79,7 @@ with zipfile.ZipFile('dist/Scanline-2.3.10-SD.zip') as z:
         assert z.read(f"codes/{t}.gct") == data and dol.count(data) == 1
     sig = z.read(app + 'factory.sig')
     assert len(sig) == 160
-    assert sig[:48] == struct.pack('>8sII32s', b'SCAN240A', 20310, len(dol),
+    assert sig[:48] == struct.pack('>8sII32s', b'SCAN240A', 20311, len(dol),
                                    hashlib.sha256(dol).digest())
     key = serialization.load_pem_public_key(Path('release.pub').read_bytes())
     signature = utils.encode_dss_signature(int.from_bytes(sig[96:128], 'big'),
@@ -82,7 +90,7 @@ print('SD layout, strict 240p/deflicker-off configs, metadata, packaged files an
 # Exercise the layout a user actually extracts, including exact root paths.
 from tempfile import TemporaryDirectory
 with TemporaryDirectory() as tmp:
-    with zipfile.ZipFile('dist/Scanline-2.3.10-SD.zip') as z:
+    with zipfile.ZipFile('dist/Scanline-2.3.11-SD.zip') as z:
         z.extractall(tmp)
     root = Path(tmp)
     for t in targets:
@@ -91,7 +99,7 @@ with TemporaryDirectory() as tmp:
     gecko_sha = '538a5bb5a09d250527a1cfa032c59568f6558448e2f523d793be53504e060210'
     assert hashlib.sha256((root/app/'gecko-boot.dol').read_bytes()).hexdigest() == gecko_sha
     assert bytes.fromhex(gecko_sha) in dol
-with zipfile.ZipFile('dist/Scanline-2.3.10-source.zip') as z:
+with zipfile.ZipFile('dist/Scanline-2.3.11-source.zip') as z:
     names = Path('scripts/inputs.txt').read_text().splitlines()
     assert z.namelist() == ['scanline/'+n for n in names]
     for n in names:
@@ -104,7 +112,7 @@ from check_bios import detected, locations
 with TemporaryDirectory() as work:
     base = Path(work)
     root = base/'sd:'
-    with zipfile.ZipFile('dist/Scanline-2.3.10-SD.zip') as archive:
+    with zipfile.ZipFile('dist/Scanline-2.3.11-SD.zip') as archive:
         archive.extractall(root)
         dirs = {i.filename[:-1] for i in archive.infolist() if i.is_dir()}
         assert all(str(parent) in dirs for name in archive.namelist()
@@ -173,10 +181,10 @@ assert Path('notices/Engines').read_text().splitlines()[-31:] == [
 assert all((f'sd:/{p}\0').encode() in dol and PORTS[p].encode() in dol for p,_,_ in rows)
 assert len({PORTS[p] for p,_,_ in rows}) == 25
 assert b'engines.txt' not in dol and b'scanline-v1.idx' not in dol
-assert b'https://github.com/%s/releases/download/v2.3.10/%s' in dol
+assert b'https://github.com/%s/releases/download/v2.3.11/%s' in dol
 assert b'https://buildbot.libretro.com/nightly/nintendo/wii/latest/%s.zip' in dol
 assert all((core + '\0').encode() in dol for core in BUILDBOT_CORES)
-with zipfile.ZipFile('dist/Scanline-2.3.10-SD.zip') as archive:
+with zipfile.ZipFile('dist/Scanline-2.3.11-SD.zip') as archive:
     assert set(archive.namelist()) & set(PORTS) == {'apps/menu240/gecko-boot.dol'}
     assert not any(n.lower().endswith(('.pk3','.wad','.grp','.iso','.rom','.bios')) for n in archive.namelist())
 print('All 31 signed path and digest pins, 25 identities, bundled clean-room gecko-boot.dol, GitHub + Libretro buildbot URLs and SD exclusions passed')

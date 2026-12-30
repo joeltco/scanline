@@ -73,5 +73,65 @@ int main(void)
 	assert(!scan_roms(ARCADE,1,arcade_check) && count==1);
 	put("sd:/menu240/arcade-titles.tsv","# curated\n");
 	assert(!scan_roms(ARCADE,1,arcade_check) && count==1);
-	puts("20 FPS titles, arguments, missing files, preferences and save preservation passed");
+
+	/* Verify auto-migration of v2.3.x arcade CRT configs without wiping custom user settings. */
+	{
+		char buf[4096];
+		size_t n;
+		const char *old_horiz =
+			"video_fullscreen_y = \"240\"\n"
+			"video_smooth = \"false\"\n"
+			"aspect_ratio_index = \"0\"\n"
+			"input_menu_toggle_gamepad_combo = \"2\"\n"
+			"rgui_menu_theme_preset = \"sd:/menu240/scanline240.cfg\"\n"
+			"video_vfilter = \"false\"\n"
+			"input_overlay_enable = \"false\"\n";
+		const char *old_tate =
+			"video_fullscreen_y = \"240\"\n"
+			"video_smooth = \"false\"\n"
+			"aspect_ratio_index = \"23\"\n"
+			"rgui_menu_theme_preset = \"sd:/menu240/scanline240.cfg\"\n"
+			"video_rotation = \"3\"\n"
+			"video_vfilter = \"false\"\n"
+			"custom_viewport_width = \"640\"\n"
+			"custom_viewport_height = \"224\"\n"
+			"custom_viewport_x = \"0\"\n"
+			"custom_viewport_y = \"0\"\n"
+			"input_overlay_enable = \"false\"\n";
+		put("sd:/apps/retroarch-arcade/retroarch.cfg", old_horiz);
+		put("sd:/apps/retroarch-arcade-tate/retroarch.cfg", old_tate);
+		assert(setup_defaults());
+
+		f = fopen("sd:/apps/retroarch-arcade/retroarch.cfg", "rb");
+		assert(f); n = fread(buf, 1, sizeof(buf) - 1, f); fclose(f); buf[n] = 0;
+		assert(strstr(buf, "aspect_ratio_index = \"23\""));
+		assert(strstr(buf, "custom_viewport_width = \"640\""));
+		assert(strstr(buf, "custom_viewport_height = \"224\""));
+		assert(strstr(buf, "custom_viewport_x = \"0\""));
+		assert(strstr(buf, "custom_viewport_y = \"8\""));
+		assert(strstr(buf, "input_menu_toggle_gamepad_combo = \"2\""));
+		assert(!strstr(buf, "aspect_ratio_index = \"0\""));
+
+		f = fopen("sd:/apps/retroarch-arcade-tate/retroarch.cfg", "rb");
+		assert(f); n = fread(buf, 1, sizeof(buf) - 1, f); fclose(f); buf[n] = 0;
+		assert(strstr(buf, "custom_viewport_y = \"8\""));
+		assert(!strstr(buf, "custom_viewport_y = \"0\""));
+		assert(strstr(buf, "video_rotation = \"3\""));
+
+		/* Custom user viewport settings must remain completely untouched. */
+		const char *custom_vp =
+			"video_fullscreen_y = \"240\"\n"
+			"aspect_ratio_index = \"23\"\n"
+			"rgui_menu_theme_preset = \"sd:/menu240/scanline240.cfg\"\n"
+			"custom_viewport_width = \"640\"\n"
+			"custom_viewport_height = \"224\"\n"
+			"custom_viewport_x = \"0\"\n"
+			"custom_viewport_y = \"12\"\n";
+		put("sd:/apps/retroarch-arcade-tate/retroarch.cfg", custom_vp);
+		assert(setup_defaults());
+		f = fopen("sd:/apps/retroarch-arcade-tate/retroarch.cfg", "rb");
+		assert(f); n = fread(buf, 1, sizeof(buf) - 1, f); fclose(f); buf[n] = 0;
+		assert(!strcmp(buf, custom_vp));
+	}
+	puts("20 FPS titles, arguments, missing files, preferences, arcade 224-in-240 migration and save preservation passed");
 }
