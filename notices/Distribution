@@ -1,7 +1,8 @@
-Scanline 2.3.8 distribution inventory, 2026-12-30
+Scanline 2.3.9 distribution inventory, 2026-12-30
 
 Keep this directory and LICENSE with the launcher. Supply the complete
-Scanline-2.3.8-source.zip alongside the binaries, including on any mirror.
+Scanline-2.3.9-source.zip and gecko-boot-clean-src.tar.gz alongside the
+binaries, including on any mirror.
 Preserve access for each version offered by the updater. The source ZIP
 contains the build scripts, public verification key, launcher and loader,
 port settings, patch generator, tests and checksummed dependency sources.
@@ -23,5 +24,9 @@ pair for modified applications.
   name fingerprints and availability flags derived from public listings.
   Revision IDs are recorded in source/catalog.h. No images from these
   listings are supplied. See README.md for the voluntary download service.
-* See Video and Ports for the patch lists and excluded external programs.
-  Never add a populated SD snapshot to these archives.
+* apps/menu240/gecko-boot.dol is Scanline's clean-room GPL version 2
+  WiiWare 240p helper (sl_multidol + sl_gct_handler, zero legacy Gecko OS
+  blobs). See Video, LICENSE, and gecko-boot-clean-src.tar.gz.
+* See Video, Ports, Engines, BUILDLIC.TXT, and Scanline-FPS-Host for the
+  patch lists, clean-room MIT/BSD Build-FPS host terms, and excluded
+  external programs. Never add a populated SD snapshot to these archives.

@@ -1,8 +1,8 @@
-# Scanline 2.3.8 for Wii
+# Scanline 2.3.9 for Wii
 
 ## Quick start
 
-**Download only Scanline-2.3.8-SD.zip** from the release's Assets list.
+**Download only Scanline-2.3.9-SD.zip** from the release's Assets list.
 Skip GitHub's Source code (zip/tar.gz), the green Code button, the source
 ZIP and individual update files. The SD ZIP has everything for the menu.
 
@@ -23,6 +23,7 @@ The menu works offline. No settings file or channel installation is needed.
        |   |-- boot.dol
        |   |-- factory.dol
        |   |-- factory.sig
+       |   |-- gecko-boot.dol
        |   |-- icon.png
        |   `-- meta.xml
        |-- codes/
@@ -43,13 +44,13 @@ Games > WiiWare 240p supports these US base channels only.
     WRXE  Mega Man 10
     WF4E  Final Fantasy IV The After Years
 
-Each needs the matching revision installed on this Wii with its ticket,
-working IOS251 with Xbox fakemote and an existing compatible Scanline
-helper at sd:/apps/menu240/gecko-boot.dol. Its required SHA-256 is
-c49ab9a6c06887721117c8a228f303c68b0b576648325e742fc0c47f0407e7f4.
-The helper is excluded pending redistribution permission. A clean card
-alone cannot launch these channels. No games, NAND or IOS are included
-or installed. HOME pauses. Confirm Exit to Scanline to quit.
+Each needs the matching revision installed on this Wii with its ticket
+and working IOS251 with Xbox fakemote. Scanline's clean-room GPLv2
+helper is bundled right in `Scanline-2.3.9-SD.zip` at
+`sd:/apps/menu240/gecko-boot.dol` (SHA-256:
+`538a5bb5a09d250527a1cfa032c59568f6558448e2f523d793be53504e060210`) so
+WiiWare 240p GCT launching works out of the box. No games, NAND or IOS
+are included or installed. HOME pauses. Confirm Exit to Scanline to quit.
 
 The signed menu includes all three 240p, deflicker-off and nearest
 filter lists. At startup and before launch it creates missing files at
@@ -73,8 +74,10 @@ and filtering off. Generic builds may lack the pause menu or return path.
 
 Open **System > Download Missing Engines** on your Wii to automatically
 download and verify Wii emulator engines over strict BearSSL TLS 1.2:
-- **14 custom Scanline builds** download from public GitHub release assets
-  (`https://github.com/joeltco/scanline/releases/download/v2.3.8/<sha256>.dol`)
+- **17 custom Scanline builds** (including clean-room MIT/BSD Build-FPS
+  builds **EDuke32**, **NBlood**, and **VoidSW** with zero RetroArch code
+  and zero `nblood.pk3`) download from public GitHub release assets
+  (`https://github.com/joeltco/scanline/releases/download/v2.3.9/<sha256>.dol`)
   with exact SHA-256 pinning and Scanline's custom pause/return controls.
 - **Upstream RetroArch cores** (Arcade FBA/CPS1/CPS2/NeoGeo/MAME2003+, TATE
   Arcade, MSX/MSX2, SMS/Game Gear, and Atari 2600) download directly at
@@ -83,9 +86,9 @@ download and verify Wii emulator engines over strict BearSSL TLS 1.2:
   receive all Scanline 240p/deflicker-off/TATE configs automatically, and use
   stock RetroArch Wii controls. Sibling destinations (TATE Arcade, MSX2, SMS)
   copy locally from SD so each core downloads only once.
-- Existing files are never overwritten, and excluded/unavailable cores
-  (Build-FPS cores EDuke32/NBlood/VoidSW, gecko-boot, or 404 buildbot cores)
-  are cleanly skipped. Players supply only their own games and BIOS.
+- Existing files are never overwritten, and any unavailable upstream
+  buildbot core (e.g. `mame2003_plus` when absent from Wii nightlies)
+  is cleanly skipped. Players supply only their own games and BIOS.
 
 Already have the matching Scanline programs on a personal SD backup?
 On a computer with Python 3.10 or later, open apps/menu240/scripts on the
@@ -114,8 +117,8 @@ under roms/pcfps using the folders below. On FAT32 letter case is ignored.
             Each needs audiohed, audiot, gamemaps, maphead, vgadict,
             vgagraph, vgahead and vswap with .wl6 or .sod extensions.
   nblood    blood/BLOOD.INI, BLOOD.RFF, SOUNDS.RFF, GUI.RFF,
-            SURFACE.DAT, VOXEL.DAT, TILES000.ART through TILES017.ART
-            and the matching port's nblood.pk3. For Cryptic Passage
+            SURFACE.DAT, VOXEL.DAT, and TILES000.ART through TILES017.ART
+            (nblood.pk3 is not required). For Cryptic Passage
             add CRYPTIC.INI, CP01.MAP through CP09.MAP, CPSL.MAP,
             CPBB01.MAP through CPBB04.MAP, CPART07.AR_ and CPART15.AR_.
   eduke32   duke3d/DUKE3D.GRP. Keep DUKE.RTS and music alongside it.
@@ -223,7 +226,7 @@ Never delete an existing forwarder. Removing the SD alone cannot undo this.
 
 - Missing icon or app? Check the SD card is selected in Homebrew Channel.
   Look for apps/menu240/boot.dol directly on the card. Move the inner
-  menu240 folder out of any Scanline-2.3.8-SD or apps/apps wrapper.
+  menu240 folder out of any Scanline-2.3.9-SD or apps/apps wrapper.
   A ZIP left unopened on the card cannot launch.
 - Menu fails to load? Keep boot.dol, factory.dol and factory.sig together
   from one release. Restore the matching set from backup if needed.
@@ -251,7 +254,7 @@ Check the running version inside Scanline. The channel label may be older.
 
 ## Package contents
 
-The SD ZIP includes the launcher, menu music (menu240/bgm.wav), profiles, playlists, local import script and documentation. Supply your own emulators and games. The three WiiWare video patches are included. Helpers, artwork and console modifications are excluded.
+The SD ZIP includes the launcher, clean-room GPLv2 WiiWare 240p helper (`apps/menu240/gecko-boot.dol`), menu music (`menu240/bgm.wav`), profiles, playlists, local import script and documentation. Supply your own emulators and games. The three WiiWare video patches are included. Artwork and console modifications are excluded.
 
 ## Source
 

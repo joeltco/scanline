@@ -44,6 +44,13 @@ int main(void)
 		fclose(f);
 	}
 	assert(!strcmp(fps_missing(ROOT "blood/BLOOD.INI"),"MISSING BLOOD.RFF"));
+	{
+		const char *bf[]={"BLOOD.RFF","SOUNDS.RFF","GUI.RFF","SURFACE.DAT","VOXEL.DAT"};
+		for (size_t i=0;i<5;i++) { char p[128]; snprintf(p,sizeof p,ROOT "blood/%s",bf[i]); put(p,"x"); }
+		for (int i=0;i<=17;i++) { char p[128]; snprintf(p,sizeof p,ROOT "blood/TILES%03d.ART",i); put(p,"x"); }
+		/* NBlood clean-room host does NOT require nblood.pk3. */
+		assert(!strcmp(fps_missing(ROOT "blood/BLOOD.INI"),"MISSING nblood_libretro_wii.dol"));
+	}
 	assert(!strcmp(fps_missing(ROOT "wolf3d/wl6/vswap.wl6"),"MISSING audiohed.wl6"));
 	assert(!strcmp(fps_missing(ROOT "prboom/Nerve.m3u"),"MISSING nerve.wad"));
 	assert(!strcmp(fps_missing(ROOT "sw/SW.GRP"),"MISSING voidsw_libretro_wii.dol"));

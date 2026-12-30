@@ -1,0 +1,101 @@
+MIT License
+
+Copyright (c) 2026 Scanline 240p Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+================================================================================
+SCANLINE-FPS-HOST — THIRD-PARTY & ENGINE LICENSE NOTICES
+================================================================================
+
+This distribution contains standalone Nintendo Wii binaries linking the clean-room
+MIT-licensed Wii libretro host (`scanline-fps-host`) with static Build-engine
+libretro cores (`eduke32_libretro_wii.a`, `nblood_libretro_wii.a`,
+`voidsw_libretro_wii.a`).
+
+ZERO GPLv3 RetroArch source code, object files, or libraries are linked into
+any binary in this distribution.
+
+Distribution terms for the combined Build-FPS binaries:
+  - Strictly FREE OF CHARGE ($0) — no commercial exploitation whatsoever.
+  - Strictly INTERNET-ONLY distribution (per BUILDLIC.TXT clauses [2] and [3]).
+  - Full corresponding source archives are provided alongside all binaries.
+  - `nblood.pk3` is intentionally NOT included or distributed (zero third-party
+    retail Blood art assets; NBlood runs natively on 4:3 240p CRT using only
+    the user's own DOS Blood game files).
+
+--------------------------------------------------------------------------------
+1. BUILD ENGINE & TOOLS (BUILDLIC.TXT)
+--------------------------------------------------------------------------------
+// "Build Engine & Tools" Copyright (c) 1993-1997 Ken Silverman
+// Ken Silverman's official web site: "http://www.advsys.net/ken"
+// See the included license file "BUILDLIC.TXT" for license info.
+
+Modified Build engine source files retain Ken Silverman's required notice:
+// This file has been modified from Ken Silverman's original release
+
+See `BUILDLIC.TXT` included in this archive for complete license terms.
+
+--------------------------------------------------------------------------------
+2. EDUKE32, NBLOOD, VOIDSW & LIBRETRO CORE ADAPTERS (GPL-2.0)
+--------------------------------------------------------------------------------
+- Duke Nukem 3D / EDuke32 game source: GNU General Public License, Version 2.
+- Blood / NBlood game source: GNU General Public License, Version 2.
+- Shadow Warrior / VoidSW game source: GNU General Public License, Version 2.
+- MACT / Audiolib / HMPPlay: GNU General Public License, Version 2.
+- libsmackerdec: GNU Lesser General Public License, Version 2.1.
+- nblood-libretro core adapter (`libretro/`): GPL-2.0-or-later.
+
+See `gpl-2.0.txt` included in this archive for the full GPLv2 text.
+Corresponding source archive: `nblood-libretro-src.tar.gz` (excluding `nblood.pk3`).
+
+--------------------------------------------------------------------------------
+3. SCANLINE-FPS-HOST (MIT LICENSE)
+--------------------------------------------------------------------------------
+The clean-room Wii libretro host (`scanline-fps-host`), including its 240p NTSC
+GX video driver, libogc AI DMA audio driver, Wii/Classic/GameCube/IOS58 USB
+gamepad driver (`usbpad.c`), Scanline 240p pause overlay (`scanline.h`), crash
+auto-logger (`wii_crashlog.c`), and return-to-Scanline loader, is licensed under
+the MIT License. See `LICENSE`.
+Corresponding source archive: `scanline-fps-host-src.tar.gz`.
+
+--------------------------------------------------------------------------------
+4. LIBRETRO API HEADER (`include/libretro.h`) — MIT LICENSE
+--------------------------------------------------------------------------------
+Copyright (C) 2010-2024 The RetroArch team. Licensed under the MIT License
+(header-only API specification; no RetroArch implementation code is linked).
+
+--------------------------------------------------------------------------------
+5. DEVKITPPC / LIBOGC / WIIUSE / LIBFAT / NEWLIB / LIBOGG / LIBVORBIS
+--------------------------------------------------------------------------------
+- libogc 3.2.1 & libfat: zlib / BSD-style permissive licenses.
+- wiiuse (bundled in devkitPro libogc): GNU GPLv3 with Section 18 Independent
+  Module Exception, which expressly permits linking wiiuse with independent
+  modules under any license terms without extending GPLv3 to those modules.
+- GCC Runtime Libraries (libgcc, libstdc++): GPLv3 + GCC Runtime Library
+  Exception 3.1.
+- newlib: BSD / permissive licenses.
+- libogg & libvorbis / libvorbisfile: BSD-3-Clause License (Xiph.Org Foundation).
+
+--------------------------------------------------------------------------------
+6. EMBEDDED UI ASSETS (PUBLIC DOMAIN / CC0 1.0)
+--------------------------------------------------------------------------------
+- `include/font8x8_basic.h`: Public Domain 8x8 bitmap font (Daniel Hepper / IBM).
+- `include/sl_sfx_data.h`: CC0 1.0 Public Domain chiptune UI SFX from
+  "The Essential Retro Video Game Sound Effects Collection" by Juhani Junkala
+  (SubspaceAudio).

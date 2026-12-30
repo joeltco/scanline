@@ -27,15 +27,18 @@ for name in Path('scripts/inputs.txt').read_text().splitlines():
 sd = {'apps/menu240/'+n: data for k,data in source.items()
       if (n:=k.removeprefix('scanline/')) in ('scripts/engines.py','scripts/import_ports.py','scripts/check_bios.py','LICENSE','icon.png','meta.xml','QUICKSTART.txt')
       or n.startswith('notices/')}
-for src,dest in [('boot.dol','boot.dol'),('dist/scanline.dol','factory.dol'),('dist/scanline.sig','factory.sig')]:
-    sd['apps/menu240/'+dest] = Path(src).read_bytes()
+for src,dest in [('boot.dol','boot.dol'),('dist/scanline.dol','factory.dol'),('dist/scanline.sig','factory.sig'),('dist/gecko-boot.dol','gecko-boot.dol')]:
+    data = Path(src).read_bytes()
+    if dest == 'gecko-boot.dol':
+        assert sha256(data).hexdigest() == '538a5bb5a09d250527a1cfa032c59568f6558448e2f523d793be53504e060210'
+    sd['apps/menu240/'+dest] = data
 for title in targets:
     sd[f'codes/{title}.gct'] = video(title)
 sd.update(defaults())
 sd.update({d+"/":b"" for d in folders()})
 artifacts = [Path('dist/scanline.dol'),Path('dist/scanline.sig')]
 for kind, files in [('source',source), ('SD',sd)]:
-    path = Path(f'dist/Scanline-2.3.8-{kind}.zip')
+    path = Path(f'dist/Scanline-2.3.9-{kind}.zip')
     with zipfile.ZipFile(path,'w',zipfile.ZIP_DEFLATED) as z:
         for name,data in files.items():
             check(name,data)

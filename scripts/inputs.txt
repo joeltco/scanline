@@ -153,6 +153,8 @@ source/engines.c
 source/engine_ui.h
 source/engine_list.inc
 notices/Engines
+notices/BUILDLIC.TXT
+notices/Scanline-FPS-Host
 defaults/menu240/pcfps/config/EDuke32/EDuke32.opt
 defaults/menu240/pcfps/config/NBlood/NBlood.opt
 tests/engines.c

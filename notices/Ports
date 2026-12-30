@@ -8,7 +8,9 @@ license of every linked component, including runtime libraries, frontend,
 local patches and embedded resources. Preserve copyright, license and
 modification notices. Include corresponding source and build scripts for
 copyleft components. Check source and asset terms separately for embedded
-PrBoom data, ECWolf resources and nblood.pk3. Review the Build source
-terms in BUILDLIC.TXT for NBlood, EDuke32 and VoidSW, including notices
-and distribution restrictions. Verify combined distribution rights with
-the frontend. The Gecko handler and multidol require separate clearance.
+PrBoom data and ECWolf resources (nblood.pk3 is excluded and not required).
+Review the Build source terms in BUILDLIC.TXT for NBlood, EDuke32 and
+VoidSW, including notices and free/internet-only distribution terms.
+Scanline's clean-room MIT Wii host (notices/Scanline-FPS-Host) links
+zero GPL-3.0 RetroArch code. The clean-room GPL-2.0 Gecko helper
+(apps/menu240/gecko-boot.dol) replaces legacy Gecko OS blobs (see Video).

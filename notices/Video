@@ -8,6 +8,9 @@ files, art, loader images, tickets, NAND, IOS or Gecko runtime are inputs
 to the public generator. The SHA-256 pins match the menu240 helper's
 byte allowlist, including the full-height line fix for both Mega Man games.
 
-The separate Gecko helper contains Gecko OS codehandleronly and multidol.
-The archived Gecko OS source does not establish redistribution terms for
-those components. No helper or third-party handler is distributed here.
+The bundled WiiWare 240p helper (apps/menu240/gecko-boot.dol, SHA-256
+538a5bb5a09d250527a1cfa032c59568f6558448e2f523d793be53504e060210) is
+Scanline's 100% clean-room GPLv2 implementation using original PowerPC
+750CL assembly stubs (sl_multidol and sl_gct_handler) with zero legacy
+Gecko OS binary blobs. Corresponding source is distributed alongside
+this release in gecko-boot-clean-src.tar.gz under GPL version 2.

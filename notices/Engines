@@ -1,22 +1,27 @@
-Scanline 2.3.8 • Public GitHub + Libretro Buildbot Wii engine downloader
+Scanline 2.3.9 • Public GitHub + Libretro Buildbot Wii engine downloader
 
 All 31 Wii engine destinations have exact byte sizes and SHA-256 digests
-recorded inside the signed menu (25 distinct Wii DOLs). System > Download
-Missing Engines installs missing engines directly on the Wii over strict
-BearSSL TLS 1.2 with zero personal server, zero backup import, zero PC
-import, and zero user-entered URLs. Players supply only their own games
-and BIOS.
+recorded inside the signed menu (25 distinct Wii DOLs), and the clean-room
+GPLv2 WiiWare 240p helper (apps/menu240/gecko-boot.dol) is bundled directly
+in Scanline-2.3.9-SD.zip. System > Download Missing Engines installs missing
+engines directly on the Wii over strict BearSSL TLS 1.2 with zero personal
+server, zero backup import, zero PC import, and zero user-entered URLs.
+Players supply only their own games and BIOS.
 
 Engine sources
 --------------
-1. Custom Scanline builds (14 cleared destinations):
+1. Custom Scanline builds (17 cleared destinations):
    Downloaded directly from public GitHub release assets at
-   https://github.com/joeltco/scanline/releases/download/v2.3.8/<sha256>.dol
+   https://github.com/joeltco/scanline/releases/download/v2.3.9/<sha256>.dol
    with exact byte-size and SHA-256 verification before install:
-   ECWOLF, PRBOOM, TYRQUAKE, WIISTATION, FCEUGX, GENPLUSGX, ATARI800,
-   PROSYSTEM, HANDY, NGP, SUPERGRAFX, WONDERSWAN, SNES9XGX, VBAGX.
-   These builds include Scanline's 240p/deflicker-off support and custom
-   pause/return-to-Scanline controls.
+   ECWOLF, EDUKE32, NBLOOD, PRBOOM, TYRQUAKE, VOIDSW, WIISTATION, FCEUGX,
+   GENPLUSGX, ATARI800, PROSYSTEM, HANDY, NGP, SUPERGRAFX, WONDERSWAN,
+   SNES9XGX, VBAGX.
+   EDUKE32, NBLOOD, and VOIDSW use Scanline's clean-room MIT Wii host
+   (zero GPL-3.0 RetroArch code, zero nblood.pk3, strictly free &
+   internet-only under BUILDLIC.TXT + GPL-2.0; see notices/BUILDLIC.TXT
+   and notices/Scanline-FPS-Host). All 17 custom builds include Scanline's
+   240p/deflicker-off support and custom pause/return-to-Scanline controls.
 
 2. Upstream Libretro buildbot cores (14 destinations, 8 unique cores):
    Downloaded directly at runtime on the Wii from
@@ -31,13 +36,12 @@ Engine sources
    TATE RetroArch configs automatically, and use stock RetroArch Wii
    controls rather than Scanline's custom pause/return menu.
 
-3. Excluded / unpublished builds (cleanly skipped on HTTP 404):
-   Build-FPS cores (EDUKE32, NBLOOD, VOIDSW) remain excluded from public
-   GitHub hosting due to BUILDLIC/GPL-3.0 static linking incompatibility
-   and are cleanly skipped on HTTP 404 without breaking batch installs.
-   The separate Gecko helper (apps/menu240/gecko-boot.dol) contains Gecko
-   OS codehandleronly and multidol blobs without established redistribution
-   terms and is excluded from public redistribution (see notices/Video).
+3. Bundled WiiWare 240p helper:
+   apps/menu240/gecko-boot.dol (613248 bytes, SHA-256
+   538a5bb5a09d250527a1cfa032c59568f6558448e2f523d793be53504e060210) is
+   Scanline's 100% clean-room GPLv2 helper (sl_multidol + sl_gct_handler,
+   zero legacy Gecko OS binary blobs) bundled inside Scanline-2.3.9-SD.zip
+   and accompanied by gecko-boot-clean-src.tar.gz (see notices/Video).
 
 How Download Missing Engines works
 ----------------------------------
@@ -61,11 +65,11 @@ How Download Missing Engines works
 Pinned engine destinations, byte lengths, and SHA-256 digests
 -------------------------------------------------------------
 ECWOLF 10883040 e46f040e2a3acaec982296b4a15e4df02074001e90cf9b7668c59839bc1f4902 apps/retroarch-pcfps/ecwolf_libretro_wii.dol
-EDUKE32 11736832 55aca4c8648f0fc8d8c8542fdee36f1ef2e8d3faf346e5fe2c9b4134917258ae apps/retroarch-pcfps/eduke32_libretro_wii.dol
-NBLOOD 11648416 8e5d2082fd3f13395a0fd0e568c55d9953f2e112654ac74b8500eda2490facd9 apps/retroarch-pcfps/nblood_libretro_wii.dol
+EDUKE32 3192608 ceeea772a10de7fc8d2509ee749ebdbd88116ed33c46acf25210e84eac1c97fc apps/retroarch-pcfps/eduke32_libretro_wii.dol
+NBLOOD 3082720 8dcc95c22e5a1ebea61f87fb0ab6b0b44371c6468b9d7a7c1cb5142b8b2e03e0 apps/retroarch-pcfps/nblood_libretro_wii.dol
 PRBOOM 12021472 5d4c80f676b201846cbfadba3df856a3946e1297c6d8d4b65d3e0536ae91bca2 apps/retroarch-pcfps/prboom_libretro_wii.dol
 TYRQUAKE 10026400 0ae048bf1a74128aea3df1fb658e3dfb6a652b5fccde5df5123f33c6210a5b33 apps/retroarch-pcfps/tyrquake_libretro_wii.dol
-VOIDSW 11648064 0c1d4b5474312026ff4af3b367b3c723e68e9d6ae105d3860d140847ef37e77b apps/retroarch-pcfps/voidsw_libretro_wii.dol
+VOIDSW 3087008 c9429c1d21c9de668b68d02a127e9c9d21df385247fe95812a7f5110034992a1 apps/retroarch-pcfps/voidsw_libretro_wii.dol
 WIISTATION 3062368 2557e337c08eb8085deb8e8499df03c8f2a355ccb71d62fa7c2596cff93e6cc7 apps/WiiStation_Ver3.2/boot.dol
 FCEUGX 4433824 1c0fe2448f03bb5624d52b2082a6d1df16eeb8e9c69645417d77780238129ea1 apps/fceugx/boot.dol
 GENPLUSGX 4451872 c447b22d66f3d3d8002e91e551c89991ed9c3b77c7bd00bafaf01e739dc2197c apps/genplus-gx/boot.dol

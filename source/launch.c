@@ -552,7 +552,7 @@ const char *fps_missing(const char *path)
 			for (int j=1; j<=2; j++)
 				if ((error=companion(path,expansions[i][j]))) return error;
 	if (!strncasecmp(rel,"blood/",6)) {
-		const char *files[] = {"BLOOD.RFF","SOUNDS.RFF","GUI.RFF","SURFACE.DAT","VOXEL.DAT","nblood.pk3"};
+		const char *files[] = {"BLOOD.RFF","SOUNDS.RFF","GUI.RFF","SURFACE.DAT","VOXEL.DAT"};
 		for (size_t i=0; i<COUNT_OF(files); i++)
 			if ((error=companion(path,files[i]))) return error;
 		for (int i=0; i<=17; i++) {
