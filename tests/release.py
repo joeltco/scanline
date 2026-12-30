@@ -37,6 +37,26 @@ with zipfile.ZipFile('dist/Scanline-2.3.6-SD.zip') as z:
             assert 'video_fullscreen_y = "240"' in txt, f'240p missing in {name}'
             assert 'video_smooth = "false"' in txt, f'video_smooth off missing in {name}'
             assert 'video_vfilter = "false"' in txt, f'deflicker-off missing in {name}'
+    # Bundled menu BGM must match source/bgm.c parse_wave() (32 kHz 16-bit stereo PCM).
+    bgm = z.read('menu240/bgm.wav')
+    assert bgm[:4] == b'RIFF' and bgm[8:12] == b'WAVE'
+    end = struct.unpack_from('<I', bgm, 4)[0] + 8
+    assert 12 <= end <= len(bgm)
+    pos, pcm, data_ok = 12, False, False
+    while pos <= end - 8:
+        cid, csz = struct.unpack_from('<4sI', bgm, pos)
+        pos += 8
+        assert csz <= end - pos
+        if cid == b'fmt ':
+            assert csz >= 16
+            pcm = struct.unpack_from('<IIII', bgm, pos) == (0x00020001, 32000, 128000, 0x00100004)
+        elif cid == b'data':
+            assert pcm and csz >= 4 and csz % 4 == 0
+            data_ok = True
+            break
+        assert not ((csz & 1) and csz == end - pos)
+        pos += csz + (csz & 1)
+    assert data_ok, 'menu240/bgm.wav failed parse_wave() header validation'
     for name, path in files.items():
         assert z.read(app + name) == Path(path).read_bytes(), name
     meta = ET.fromstring(z.read(app + 'meta.xml'))
@@ -87,7 +107,7 @@ with TemporaryDirectory() as work:
         assert all(str(parent) in dirs for name in archive.namelist()
                    for parent in Path(name).parents if str(parent) != ".")
         assert all((root/d).is_dir() and ('sd:/'+d+'\0').encode() in dol for d in dirs)
-        assert all(p.suffix in {'.cfg','.m3u','.txt','.opt','.rmp'} for p in map(Path,defaults()))
+        assert all(p.suffix in {'.cfg','.m3u','.txt','.opt','.rmp','.wav'} for p in map(Path,defaults()))
     exe = base/'layout'
     subprocess.run(['cc','-Wall','-Werror','tests/layout.c','source/launch.c','-o',exe], check=True)
     def run(*args):

@@ -49,6 +49,8 @@ if __name__=='__main__':
             print(json.dumps('sd:/'+d)+',',file=out)
         print('};\nstatic const struct { const char *path, *text; } fps_defaults[] = {',file=out)
         for name,data in entries.items():
+            if name.endswith('.wav'):
+                continue
             print('{'+json.dumps('sd:/'+name)+','+json.dumps(data.decode('ascii'))+'},',file=out)
         print('};\nstatic const struct { const char *path, *title; } catalog[] = {',file=out)
         for path,title in rows:

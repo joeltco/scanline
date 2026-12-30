@@ -62,8 +62,9 @@ failures. There is no stock video fallback.
 
 ## PC shooters and other emulators
 
-The menu includes configuration profiles and folders. It does not contain
-the emulator programs, game files, BIOS, music, artwork or saves. A game
+The menu includes configuration profiles, folders and menu music
+(menu240/bgm.wav). It does not contain the emulator programs, game
+files, BIOS, artwork or saves. A game
 appearing in the list means its entry file was found. It can still need
 a program or additional data. Use compatible Wii ports with 240p output
 and filtering off. Generic builds may lack the pause menu or return path.
@@ -241,7 +242,7 @@ Check the running version inside Scanline. The channel label may be older.
 
 ## Package contents
 
-The SD ZIP includes the launcher, profiles, playlists, local import script and documentation. Supply your own emulators and games. The three WiiWare video patches are included. Helpers, artwork and console modifications are excluded.
+The SD ZIP includes the launcher, menu music (menu240/bgm.wav), profiles, playlists, local import script and documentation. Supply your own emulators and games. The three WiiWare video patches are included. Helpers, artwork and console modifications are excluded.
 
 ## Source
 

@@ -103,6 +103,7 @@ defaults/menu240/pcfps/remaps/PrBoom/PrBoom.rmp
 defaults/menu240/pcfps/remaps/TyrQuake/TyrQuake.rmp
 defaults/menu240/pcfps/remaps/ecwolf/ecwolf.rmp
 defaults/menu240/scanline240.cfg
+defaults/menu240/bgm.wav
 defaults/roms/pcfps/prboom/Deathkings.m3u
 defaults/roms/pcfps/prboom/Nerve.m3u
 defaults/roms/pcfps/prboom/SIGIL.m3u
