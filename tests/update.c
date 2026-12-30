@@ -8,7 +8,7 @@ static int fault;
 static const char *sig_file = "new.sig";
 static int local(const char *path,void *dest,size_t n){
  int meta=!strcmp(path,"latest/download/scanline.sig");
- assert(meta||!strcmp(path,"download/v2.4.2/scanline.dol"));
+ assert(meta||!strcmp(path,"download/v2.4.3/scanline.dol"));
  if(meta&&fault==4)return 0;
  FILE *f=fopen(meta?sig_file:"new.dol","rb");assert(f);
  assert(fread(dest,1,n,f)==n);fclose(f);
@@ -30,11 +30,11 @@ int main(void){
  assert(notify.state == UPD_STATE_AVAILABLE);
  assert(update_notify_available(&notify));
  assert(notify.version == BUILD_ID + 1);
- assert(!strcmp(notify.version_str, "V2.4.2"));
- assert(!strcmp(notify.toast_horiz, "UPDATE V2.4.2 AVAILABLE - SEL > SYSTEM"));
- assert(!strcmp(notify.toast_tate, "UPDATE V2.4.2 - SEL > SYSTEM"));
+ assert(!strcmp(notify.version_str, "V2.4.3"));
+ assert(!strcmp(notify.toast_horiz, "UPDATE V2.4.3 AVAILABLE - SEL > SYSTEM"));
+ assert(!strcmp(notify.toast_tate, "UPDATE V2.4.3 - SEL > SYSTEM"));
  assert(update_notify_take_toast(&notify, 0, toast, sizeof toast));
- assert(!strcmp(toast, "UPDATE V2.4.2 AVAILABLE - SEL > SYSTEM"));
+ assert(!strcmp(toast, "UPDATE V2.4.3 AVAILABLE - SEL > SYSTEM"));
  /* Second take returns 0 (no duplicate toast), badge remains available */
  assert(!update_notify_take_toast(&notify, 0, toast, sizeof toast));
  assert(update_notify_available(&notify));
@@ -42,7 +42,7 @@ int main(void){
  /* TATE toast formatting also verified */
  update_notify_set_available(&notify, BUILD_ID + 1, NULL);
  assert(update_notify_take_toast(&notify, 1, toast, sizeof toast));
- assert(!strcmp(toast, "UPDATE V2.4.2 - SEL > SYSTEM"));
+ assert(!strcmp(toast, "UPDATE V2.4.3 - SEL > SYSTEM"));
 
  /* Same version signed release -> up to date, silent, clears prior badge */
  sig_file = "same.sig"; fault = 0;

@@ -963,6 +963,8 @@ bool online_ui_is_rot90(const online_ui_t *ui)
     if (ui->screen == ONLINE_SCR_PAUSE)
         return ui->tate_ui;
     if (ui->popup == ONLINE_POPUP_HOST) {
+        if (ui->host_rom_locked)
+            return ui->host_locked_rom.core == ARCADE_TATE;
         if (ui->sys_filter == ONLINE_SYS_TATE) return true;
         if (ui->roms.count > 0 && ui->host_rom_idx >= 0 && ui->host_rom_idx < ui->roms.count &&
             ui->roms.items[ui->host_rom_idx].core == ARCADE_TATE)
@@ -1019,14 +1021,83 @@ static int find_next_oriented_rom(const online_ui_t *ui, int cur, int dir)
     return rom_matches_orientation(ui, &ui->roms.items[cur]) ? cur : -1;
 }
 
-static const online_rom_entry_t *host_selected_rom(const online_ui_t *ui)
+static int find_first_rom_for_sys_filter(const online_ui_t *ui)
 {
+    if (!ui || ui->roms.count <= 0) return -1;
+    bool want_exact = true;
+    enum core want = NES;
+    if (ui->sys_filter == ONLINE_SYS_NES) want = NES;
+    else if (ui->sys_filter == ONLINE_SYS_SNES) want = SNES;
+    else if (ui->sys_filter == ONLINE_SYS_GENESIS) want = GENESIS;
+    else if (ui->sys_filter == ONLINE_SYS_ARCADE) want = ARCADE;
+    else if (ui->sys_filter == ONLINE_SYS_TATE) want = ARCADE_TATE;
+    else want_exact = false;
+
+    if (want_exact) {
+        for (int i = 0; i < ui->roms.count; i++) {
+            if (ui->roms.items[i].core == want) return i;
+        }
+    }
+    if (ui->host_rom_idx >= 0 && ui->host_rom_idx < ui->roms.count &&
+        rom_matches_orientation(ui, &ui->roms.items[ui->host_rom_idx])) {
+        return ui->host_rom_idx;
+    }
+    return find_first_oriented_rom(ui);
+}
+
+static online_rom_entry_t *host_selected_rom_mut(online_ui_t *ui)
+{
+    if (!ui) return NULL;
+    if (ui->host_rom_locked) {
+        return ui->host_locked_rom.path[0] ? &ui->host_locked_rom : NULL;
+    }
     if (ui->roms.count > 0 && ui->host_rom_idx >= 0 && ui->host_rom_idx < ui->roms.count &&
         rom_matches_orientation(ui, &ui->roms.items[ui->host_rom_idx])) {
         return &ui->roms.items[ui->host_rom_idx];
     }
     int first = find_first_oriented_rom(ui);
     return (first >= 0) ? &ui->roms.items[first] : NULL;
+}
+
+static const online_rom_entry_t *host_selected_rom(const online_ui_t *ui)
+{
+    if (!ui) return NULL;
+    if (ui->host_rom_locked) {
+        return ui->host_locked_rom.path[0] ? &ui->host_locked_rom : NULL;
+    }
+    if (ui->roms.count > 0 && ui->host_rom_idx >= 0 && ui->host_rom_idx < ui->roms.count &&
+        rom_matches_orientation(ui, &ui->roms.items[ui->host_rom_idx])) {
+        return &ui->roms.items[ui->host_rom_idx];
+    }
+    int first = find_first_oriented_rom(ui);
+    return (first >= 0) ? &ui->roms.items[first] : NULL;
+}
+
+const online_rom_entry_t *online_ui_host_active_rom(const online_ui_t *ui)
+{
+    return host_selected_rom(ui);
+}
+
+int online_ui_host_visible_rows(const online_ui_t *ui, int out_rows[6])
+{
+    int n = 0;
+    if (!ui || !out_rows) return 0;
+    const online_rom_entry_t *rom = host_selected_rom(ui);
+    enum core rcore = rom ? rom->core : (ui->tate_ui ? ARCADE_TATE : NES);
+    bool rom_has_patches = (rcore != ARCADE && rcore != ARCADE_TATE);
+    const online_patch_index_t *pidx = patches_for_core(ui, rcore);
+
+    if (!ui->host_rom_locked) {
+        out_rows[n++] = 0; /* ROM selector */
+        out_rows[n++] = 1; /* Patch selector */
+    } else if (!ui->host_patch_locked && rom_has_patches && pidx->count > 0) {
+        out_rows[n++] = 1; /* Optional patch toggle when classic + available SD patches */
+    }
+    out_rows[n++] = 2; /* Visibility */
+    out_rows[n++] = 3; /* Netplay mode */
+    out_rows[n++] = 4; /* Input delay */
+    out_rows[n++] = 5; /* Create room */
+    return n;
 }
 
 static enum core host_selected_core(const online_ui_t *ui)
@@ -1271,8 +1342,8 @@ static void draw_lobbies_tate(const online_ui_t *ui, online_canvas_t *c)
             const online_room_summary_t *r = &ui->rooms[vis_idx[vidx]];
             bool is_sel = (vidx == cur_sel);
             bool is_full = (r->players >= r->max_players && r->max_players > 0);
-            const online_rom_entry_t *match = online_rom_index_find_sha_for_core(&ui->roms, ARCADE_TATE, r->rom_sha256);
-            if (!match) match = online_rom_index_find_sha(&ui->roms, r->rom_sha256);
+            const online_rom_entry_t *match = online_rom_index_find_sha_cached(&ui->roms, ARCADE_TATE, false, r->rom_sha256);
+            if (!match) match = online_rom_index_find_sha_cached(&ui->roms, ARCADE_TATE, true, r->rom_sha256);
 
             if (is_sel) {
                 sel_room = r;
@@ -1504,12 +1575,16 @@ static void draw_lobbies_screen(const online_ui_t *ui, online_canvas_t *c)
             bool is_gen  = !strcasecmp(r->system, "genesis");
             bool is_arc  = !strcasecmp(r->system, "arcade");
             bool is_tate = !strcasecmp(r->system, "tate");
+            enum core rcore = core_from_system_str(r->system);
             const online_patch_index_t *pidx = patches_for_system(ui, r->system);
-            const online_rom_entry_t *match = online_rom_index_find_sha(&ui->roms, r->rom_sha256);
+            const online_rom_entry_t *match = online_rom_index_find_sha_cached(&ui->roms, rcore, false, r->rom_sha256);
+            if (!match) match = online_rom_index_find_sha_cached(&ui->roms, rcore, true, r->rom_sha256);
             const online_rom_entry_t *base_match =
                 (r->is_modded && r->base_rom_sha256[0])
-                    ? online_rom_index_find_sha(&ui->roms, r->base_rom_sha256)
+                    ? online_rom_index_find_sha_cached(&ui->roms, rcore, false, r->base_rom_sha256)
                     : NULL;
+            if (!base_match && r->is_modded && r->base_rom_sha256[0])
+                base_match = online_rom_index_find_sha_cached(&ui->roms, rcore, true, r->base_rom_sha256);
             const online_patch_entry_t *local_patch =
                 (r->is_modded && r->patch.present)
                     ? online_patch_index_find_sha(pidx, r->patch.sha256)
@@ -2976,31 +3051,58 @@ static void draw_host_popup(const online_ui_t *ui, online_canvas_t *c)
 {
     c_dim_backdrop(c);
     const bool tate = c->rot90;
-    const int mx = tate ? 18 : 24;
-    const int my = tate ? 34 : 20;
-    const int mw = tate ? 204 : 272;
-    const int mh = tate ? 252 : 198;
-    c_bevel_box(c, mx, my, mw, mh, OP_CARD_HI, OP_CARD_LO,
-                OP_GOLD, OP_GOLD_HI, OP_LINE_LO, true, 2);
-    c_vgrad(c, mx + 2, my + 2, mw - 4, 20, OP_BAND_HI, OP_BAND_LO);
-    c_hline(c, mx + 2, my + 22, mw - 4, OP_LINE);
+    const bool locked = ui->host_rom_locked;
 
     const online_rom_entry_t *rom = host_selected_rom(ui);
     enum core rcore = rom ? rom->core : (ui->tate_ui ? ARCADE_TATE : NES);
     bool rom_is_snes = (rcore == SNES);
     bool rom_is_gen  = (rcore == GENESIS);
     bool rom_is_arc  = (rcore == ARCADE);
-    bool rom_is_tate = (rcore == ARCADE_TATE || ui->tate_ui);
+    bool rom_is_tate = (rcore == ARCADE_TATE || (!locked && ui->tate_ui));
     bool rom_has_patches = (!rom_is_arc && !rom_is_tate);
     const online_patch_index_t *pidx = patches_for_core(ui, rcore);
     const online_patch_entry_t *pat = (rom_has_patches && ui->host_patch_idx >= 0 && ui->host_patch_idx < pidx->count)
                                       ? &pidx->items[ui->host_patch_idx] : NULL;
 
+    int vis_rows[6];
+    int n_vis = online_ui_host_visible_rows(ui, vis_rows);
+    int n_opt = n_vis > 0 ? n_vis - 1 : 0; /* all rows except CREATE (row 5) */
+
+    /* Tightened CRT-safe modal bounds (strictly inside 16px safe area with comfortable bezel margin,
+     * accounting for the 2px drop shadow of c_bevel_box):
+     *   Horizontal safe: x:16..304, y:16..224 -> mx=28, mw=264 (shadow x:30..294)
+     *   TATE safe:       x:16..224, y:16..304 -> mx=22, mw=194 (shadow x:24..218) */
+    const int mx = tate ? 22 : 28;
+    const int mw = tate ? 194 : 264;
+    int mh, my;
+    if (tate) {
+        if (locked) {
+            mh = (n_opt <= 3) ? 212 : 244;
+            my = (ONLINE_TATE_H - mh) / 2;
+        } else {
+            mh = 242;
+            my = 36;
+        }
+    } else {
+        if (locked) {
+            mh = (n_opt <= 3) ? 162 : 180;
+            my = (ONLINE_H - mh) / 2;
+        } else {
+            mh = 178;
+            my = 30;
+        }
+    }
+
+    c_bevel_box(c, mx, my, mw, mh, OP_CARD_HI, OP_CARD_LO,
+                OP_GOLD, OP_GOLD_HI, OP_LINE_LO, true, 2);
+    c_vgrad(c, mx + 2, my + 2, mw - 4, 20, OP_BAND_HI, OP_BAND_LO);
+    c_hline(c, mx + 2, my + 22, mw - 4, OP_LINE);
+
     const char *host_hdr = rom_is_tate ? (tate ? "HOST TATE ROOM" : "HOST TATE MATCH")
                          : (rom_is_arc ? "HOST ARCADE MATCH"
                          : (rom_is_gen ? "HOST GENESIS MATCH"
                          : (rom_is_snes ? "HOST SNES MATCH" : "HOST NES MATCH")));
-    c_text8(c, mx + 8, my + 8, host_hdr, OP_GOLD, true, tate ? 14 : -1);
+    c_text8(c, mx + 8, my + 8, host_hdr, OP_GOLD, true, tate ? 14 : 18);
 
     const char *eng_lbl = (rom && rom->engine[0]) ? online_engine_short_label(rom->engine)
                         : (rom_is_gen ? "GENPLUS-GX"
@@ -3009,7 +3111,7 @@ static void draw_host_popup(const online_ui_t *ui, online_canvas_t *c)
     int eng_w = c_narrow_width(eng_lbl) + 10;
     if (eng_w < 38) eng_w = 38;
     if (pat && !tate) {
-        c_micro_badge(c, mx + mw - eng_w - 38, my + 6, 26, 11, "MOD", OP_BLUE_BG, OP_PURPLE, OP_WHITE);
+        c_micro_badge(c, mx + mw - eng_w - 36, my + 6, 26, 11, "MOD", OP_BLUE_BG, OP_PURPLE, OP_WHITE);
     }
     int eng_bg = rom_is_tate ? OP_CYAN_BG : (rom_is_arc ? OP_AMBER_BG : ((rom_is_gen || rom_is_snes) ? OP_BLUE_BG : OP_AMBER_BG));
     int eng_bd = rom_is_tate ? OP_CYAN : (rom_is_arc ? OP_ORANGE : (rom_is_gen ? OP_BLUE : (rom_is_snes ? OP_PURPLE : OP_GOLD)));
@@ -3038,87 +3140,129 @@ static void draw_host_popup(const online_ui_t *ui, online_canvas_t *c)
     snprintf(vals[3], sizeof vals[3], "%s", ui->host_rollback ? "ROLLBACK" : "LOCKSTEP");
     snprintf(vals[4], sizeof vals[4], "%d FRAMES", ui->host_delay);
 
-    int ry = my + (tate ? 28 : 27);
-    if (tate) {
-        /* Portrait 2-line stacked rows inside x:18..222 */
-        for (int i = 0; i < 5; i++) {
-            bool sel = (ui->host_row == i);
+    char sha_line[80];
+    if (rom && pat) {
+        char kbs[20];
+        format_patch_kb(pat->size, kbs, sizeof kbs);
+        if (locked)
+            snprintf(sha_line, sizeof sha_line, "MOD: %.22s (%s) \xc2\xb7 %s",
+                     pat->filename, kbs, pat->format == ONLINE_PATCH_FMT_BPS ? "BPS" : "IPS");
+        else
+            snprintf(sha_line, sizeof sha_line, "SOFT-PATCH IN RAM (%s) \xc2\xb7 STOCK ROM SAFE",
+                     pat->format == ONLINE_PATCH_FMT_BPS ? "BPS+CRC32" : "IPS");
+    } else if (rom && (rom_is_arc || rom_is_tate)) {
+        if (rom->sha256[0])
+            snprintf(sha_line, sizeof sha_line, tate ? "SHA: %.10s... \xc2\xb7 %s"
+                                                     : "ZIP SHA: %.12s... \xc2\xb7 %s",
+                     rom->sha256, eng_lbl);
+        else
+            snprintf(sha_line, sizeof sha_line, "ZIP READY \xc2\xb7 SHA-256 ON CREATE");
+    } else if (rom) {
+        if (rom->sha256[0])
+            snprintf(sha_line, sizeof sha_line, locked ? "SHA: %.16s... \xc2\xb7 LOCKED TO GAME"
+                                                       : "BASE SHA: %.14s... \xc2\xb7 %s",
+                     rom->sha256, eng_lbl);
+        else
+            snprintf(sha_line, sizeof sha_line, "READY \xc2\xb7 SHA-256 COMPUTED ON CREATE");
+    } else {
+        snprintf(sha_line, sizeof sha_line,
+                 rom_is_tate ? "ADD ZIPS TO SD:/ROMS/ARCADE/TATE"
+                             : "ADD ROMS TO NES/SNES/GENESIS/ARCADE ON SD");
+    }
+
+    int ry = my + 26;
+    if (locked) {
+        /* Prominent locked game banner (NO ROM-picker row!) */
+        int card_h = tate ? 32 : 26;
+        c_bevel_box(c, mx + 8, ry, mw - 16, card_h, OP_BAND_HI, OP_MODAL,
+                    eng_bd, OP_GOLD_HI, OP_SHADOW, false, 1);
+        c_fill(c, mx + 9, ry + 1, 2, card_h - 2, OP_GOLD_HI);
+
+        const char *gtitle = rom ? rom->title : "MISSING ROM";
+        int max_ch = tate ? 20 : 28;
+        int tlen = (int)strlen(gtitle);
+        if (tlen > max_ch) tlen = max_ch;
+        int tx = mx + 8 + ((mw - 16) - tlen * 8) / 2;
+        if (tx < mx + 14) tx = mx + 14;
+        c_text8(c, tx, ry + (tate ? 5 : 4), gtitle, OP_SELTXT, true, max_ch);
+        draw_centered_or_clipped(c, mx + 14, mw - 28, ry + (tate ? 19 : 16), sha_line,
+                                 rom ? (pat ? OP_CYAN : OP_GREEN_HI) : OP_RED_HI, false);
+        ry += card_h + (tate ? 7 : 4);
+    }
+
+    /* Draw interactive option rows (excludes row 0 when host_rom_locked) */
+    for (int k = 0; k < n_opt; k++) {
+        int i = vis_rows[k];
+        bool sel = (ui->host_row == i);
+        if (tate) {
+            int rh = locked ? 28 : 26;
+            int step = locked ? 32 : 29;
             if (sel) {
-                c_bevel_box(c, mx + 8, ry, mw - 16, 28, OP_SEL_HI, OP_SEL_LO,
+                c_bevel_box(c, mx + 8, ry, mw - 16, rh, OP_SEL_HI, OP_SEL_LO,
                             OP_GOLD, OP_GOLD_HI, OP_SEL_LO, false, 1);
-                c_fill(c, mx + 9, ry + 1, 2, 26, OP_GOLD_HI);
+                c_fill(c, mx + 9, ry + 1, 2, rh - 2, OP_GOLD_HI);
             } else {
-                c_bevel_box(c, mx + 8, ry, mw - 16, 28, OP_BAND, OP_CARD_LO,
+                c_bevel_box(c, mx + 8, ry, mw - 16, rh, OP_BAND, OP_CARD_LO,
                             OP_SUBLINE, OP_BAND_HI, OP_MODAL, false, 1);
             }
             c_narrow(c, mx + 14, ry + 4, row_labels[i], sel ? OP_GOLD_HI : OP_MUTED, sel);
             if (sel) {
-                c_draw_tri_left(c, mx + 14, ry + 16, OP_GOLD_HI);
-                c_draw_tri_right(c, mx + mw - 18, ry + 16, OP_GOLD_HI);
+                c_draw_tri_left(c, mx + 14, ry + (locked ? 16 : 15), OP_GOLD_HI);
+                c_draw_tri_right(c, mx + mw - 18, ry + (locked ? 16 : 15), OP_GOLD_HI);
             }
             int val_c = sel ? OP_SELTXT : ((i == 1 && pat) ? OP_CYAN : OP_TEXT);
-            c_narrow_clipped(c, mx + (sel ? 22 : 14), ry + 15, vals[i], val_c, sel, mw - 44);
-            ry += 32;
-        }
-    } else {
-        for (int i = 0; i < 5; i++) {
-            bool sel = (ui->host_row == i);
+            c_narrow_clipped(c, mx + (sel ? 22 : 14), ry + (locked ? 15 : 14), vals[i], val_c, sel, mw - 44);
+            ry += step;
+        } else {
+            const int rh = 17, step = 19;
             if (sel) {
-                c_bevel_box(c, mx + 8, ry, mw - 16, 18, OP_SEL_HI, OP_SEL_LO,
+                c_bevel_box(c, mx + 8, ry, mw - 16, rh, OP_SEL_HI, OP_SEL_LO,
                             OP_GOLD, OP_GOLD_HI, OP_SEL_LO, false, 1);
-                c_fill(c, mx + 9, ry + 1, 2, 16, OP_GOLD_HI);
+                c_fill(c, mx + 9, ry + 1, 2, rh - 2, OP_GOLD_HI);
             } else {
-                c_bevel_box(c, mx + 8, ry, mw - 16, 18, OP_BAND, OP_CARD_LO,
+                c_bevel_box(c, mx + 8, ry, mw - 16, rh, OP_BAND, OP_CARD_LO,
                             OP_SUBLINE, OP_BAND_HI, OP_MODAL, false, 1);
             }
             c_narrow(c, mx + 15, ry + 5, row_labels[i], sel ? OP_GOLD_HI : OP_DIM, sel);
             if (sel) {
-                c_draw_tri_left(c, mx + 92, ry + 6, OP_GOLD_HI);
-                c_draw_tri_right(c, mx + mw - 18, ry + 6, OP_GOLD_HI);
+                c_draw_tri_left(c, mx + 88, ry + 5, OP_GOLD_HI);
+                c_draw_tri_right(c, mx + mw - 18, ry + 5, OP_GOLD_HI);
             }
             int val_c = sel ? OP_SELTXT : ((i == 1 && pat) ? OP_CYAN : OP_TEXT);
-            c_narrow_clipped(c, mx + 100, ry + 5, vals[i], val_c, sel, mw - 124);
-            ry += 21;
+            c_narrow_clipped(c, mx + 96, ry + 5, vals[i], val_c, sel, mw - 120);
+            ry += step;
         }
     }
 
-    /* SHA-256 / Soft-patch preview line */
-    char sha_line[80];
-    if (rom && pat)
-        snprintf(sha_line, sizeof sha_line, "SOFT-PATCH IN RAM (%s) \xc2\xb7 STOCK ROM UNTOUCHED",
-                 pat->format == ONLINE_PATCH_FMT_BPS ? "BPS+CRC32" : "IPS");
-    else if (rom && (rom_is_arc || rom_is_tate))
-        snprintf(sha_line, sizeof sha_line, "ZIP SHA: %.12s... \xc2\xb7 %s",
-                 rom->sha256, eng_lbl);
-    else if (rom)
-        snprintf(sha_line, sizeof sha_line, "BASE SHA: %.16s... \xc2\xb7 SD:/PATCHES/%s",
-                 rom->sha256, rom_is_gen ? "GENESIS" : (rom_is_snes ? "SNES" : "NES"));
-    else
-        snprintf(sha_line, sizeof sha_line,
-                 rom_is_tate ? "ADD ZIPS TO SD:/ROMS/ARCADE/TATE"
-                             : "ADD ROMS TO NES/SNES/GENESIS/ARCADE ON SD");
-    c_narrow_center(c, mx, mw, ry + 2, sha_line,
-                    rom ? (pat ? OP_CYAN : OP_GREEN_HI) : OP_RED_HI, false);
+    if (!locked) {
+        draw_centered_or_clipped(c, mx + 8, mw - 16, ry + 2, sha_line,
+                                 rom ? (pat ? OP_CYAN : OP_GREEN_HI) : OP_RED_HI, false);
+        ry += 13;
+    } else {
+        ry += (tate ? 6 : 4);
+    }
 
     /* Create button (row 5) */
     bool c_sel = (ui->host_row == 5);
-    int btn_x = tate ? (mx + 14) : (mx + 32);
-    int btn_w = tate ? (mw - 28) : (mw - 64);
-    int btn_y = ry + (tate ? 14 : 14);
-    int btn_h = tate ? 21 : 19;
+    int btn_x = tate ? (mx + 12) : (mx + 26);
+    int btn_w = tate ? (mw - 24) : (mw - 52);
+    int btn_h = tate ? 22 : 20;
+    int max_btn_y = my + mh - 23 - btn_h;
+    int btn_y = ry <= max_btn_y ? ry : max_btn_y;
     c_bevel_box(c, btn_x, btn_y, btn_w, btn_h,
                 c_sel ? OP_GREEN : OP_GREEN_BG, OP_GREEN_LO,
                 c_sel ? OP_GOLD_HI : OP_GREEN,
                 c_sel ? OP_GOLD_HI : OP_GREEN_HI, OP_SHADOW, false, 1);
-    c_narrow_center(c, btn_x, btn_w, btn_y + (btn_h - 7) / 2,
-                    pat ? "CREATE [MOD] ROOM & STAGE PATCH"
-                        : (rom_is_tate ? "CREATE TATE ROOM & OPEN" : "CREATE ROOM & OPEN LOBBY"),
-                    OP_SELTXT, true);
+    draw_centered_or_clipped(c, btn_x + 4, btn_w - 8, btn_y + (btn_h - 7) / 2,
+                             pat ? "CREATE [MOD] ROOM & STAGE PATCH"
+                                 : (rom_is_tate ? "CREATE TATE ROOM & OPEN" : "CREATE ROOM & OPEN LOBBY"),
+                             OP_SELTXT, true);
 
-    c_hline(c, mx + 10, my + mh - 18, mw - 20, OP_SUBLINE);
-    c_narrow_center(c, mx, mw, my + mh - 12,
-                    tate ? "L/R:SET  A:CREATE  B:BACK" : "L/R: CHANGE   A: PICK/CREATE   B: CANCEL",
-                    OP_GOLD, false);
+    c_hline(c, mx + 10, my + mh - 19, mw - 20, OP_SUBLINE);
+    draw_centered_or_clipped(c, mx + 8, mw - 16, my + mh - 13,
+                             tate ? "L/R:SET  A:CREATE  B:BACK"
+                                  : "L/R: CHANGE   A: CREATE/SET   B: BACK",
+                             OP_GOLD, false);
 }
 
 static void draw_patch_picker_popup(const online_ui_t *ui, online_canvas_t *c)
@@ -3365,6 +3509,13 @@ void online_ui_draw(const online_ui_t *ui, online_canvas_t *c)
     else if (ui->popup == ONLINE_POPUP_HOST_PATCH) draw_host_patch_popup(ui, c);
 }
 
+void online_ui_draw_host_popup_only(const online_ui_t *ui, online_canvas_t *c)
+{
+    c->rot90 = online_ui_is_rot90(ui);
+    online_canvas_reset_bounds(c);
+    draw_host_popup(ui, c);
+}
+
 /* --------------------- Lifecycle & Interactive Logic ----------------------- */
 
 void online_ui_set_toast(online_ui_t *ui, const char *msg, bool is_err, int frames)
@@ -3456,49 +3607,106 @@ void online_ui_free(online_ui_t *ui)
     online_patch_index_free(&ui->genesis_patches);
 }
 
-void online_ui_open_host_for_rom_and_patch(online_ui_t *ui, const char *rom_path,
-                                           const char *patch_path)
+void online_ui_open_host_for_game(online_ui_t *ui, enum core core, const char *title,
+                                  const char *rom_path, const char *patch_path)
 {
+    if (!ui) return;
     ui->screen = ONLINE_SCR_LOBBIES;
     ui->tab = ONLINE_TAB_LOBBIES;
     ui->popup = ONLINE_POPUP_HOST;
-    ui->host_row = ui->tate_ui ? 5 : 1;
-    int first = find_first_oriented_rom(ui);
-    ui->host_rom_idx = first >= 0 ? first : 0;
     ui->host_patch_idx = -1;
-    if (rom_path && *rom_path) {
-        int found_rom = -1;
-        for (int i = 0; i < ui->roms.count; i++) {
-            if (!strcmp(ui->roms.items[i].path, rom_path)) {
-                found_rom = i;
-                break;
-            }
-        }
-        if (found_rom >= 0) {
-            ui->host_rom_idx = found_rom;
-            if (ui->roms.items[found_rom].core == ARCADE_TATE) {
-                ui->entered_from_tate = true;
-                ui->sys_filter = ONLINE_SYS_TATE;
-                ui->tate_ui = true;
-                ui->host_row = 5;
-            }
+    ui->host_patch_locked = false;
+    memset(&ui->host_locked_rom, 0, sizeof ui->host_locked_rom);
+
+    if (!rom_path || !*rom_path) {
+        ui->host_rom_locked = false;
+        int pick = find_first_rom_for_sys_filter(ui);
+        ui->host_rom_idx = pick >= 0 ? pick : 0;
+        ui->host_row = 0;
+        return;
+    }
+
+    /* Locked-game Room Setup: resolve THIS exact ROM directly (NEVER falling back to roms[0] or NES). */
+    ui->host_rom_locked = true;
+    int found_rom = -1;
+    for (int i = 0; i < ui->roms.count; i++) {
+        if (!strcmp(ui->roms.items[i].path, rom_path)) {
+            found_rom = i;
+            break;
         }
     }
-    if (!ui->tate_ui && patch_path && *patch_path) {
-        const online_patch_index_t *pidx = patches_for_core(ui, host_selected_core(ui));
+    if (found_rom >= 0) {
+        online_rom_entry_ensure_sha(&ui->roms.items[found_rom]);
+        ui->host_locked_rom = ui->roms.items[found_rom];
+        if (title && *title)
+            snprintf(ui->host_locked_rom.title, sizeof ui->host_locked_rom.title, "%s", title);
+        ui->host_rom_idx = found_rom;
+    } else {
+        enum core eff_core = (core < CORES) ? core : online_infer_core_from_path(rom_path);
+        online_rom_resolve_entry(&ui->host_locked_rom, eff_core, rom_path, title);
+        int added = online_rom_index_add_entry(&ui->roms, eff_core, rom_path,
+                                               ui->host_locked_rom.title);
+        if (added >= 0) {
+            if (ui->host_locked_rom.sha256[0]) {
+                memcpy(ui->roms.items[added].sha256, ui->host_locked_rom.sha256, 65);
+                ui->roms.items[added].size = ui->host_locked_rom.size;
+                ui->roms.items[added].sha_state = 1;
+            }
+            ui->host_rom_idx = added;
+        }
+    }
+
+    if (ui->host_locked_rom.core == ARCADE_TATE) {
+        ui->entered_from_tate = true;
+        ui->sys_filter = ONLINE_SYS_TATE;
+        ui->tate_ui = true;
+    } else {
+        ui->entered_from_tate = false;
+        ui->tate_ui = false;
+        if (ui->sys_filter == ONLINE_SYS_TATE) ui->sys_filter = ONLINE_SYS_ALL;
+    }
+
+    if (ui->host_locked_rom.core != ARCADE && ui->host_locked_rom.core != ARCADE_TATE &&
+        patch_path && *patch_path) {
+        const online_patch_index_t *pidx = patches_for_core(ui, ui->host_locked_rom.core);
         for (int i = 0; i < pidx->count; i++) {
             if (!strcmp(pidx->items[i].path, patch_path)) {
                 ui->host_patch_idx = i;
-                ui->host_row = 5;
+                ui->host_patch_locked = true;
                 break;
             }
         }
     }
+
+    /* Start cursor cleanly on CREATE ROOM & OPEN LOBBY with NO ROM-picker row! */
+    ui->host_row = 5;
+}
+
+void online_ui_open_host_for_rom_and_patch(online_ui_t *ui, const char *rom_path,
+                                           const char *patch_path)
+{
+    enum core inferred = (rom_path && *rom_path)
+                         ? online_infer_core_from_path(rom_path)
+                         : (ui && ui->tate_ui ? ARCADE_TATE : NES);
+    online_ui_open_host_for_game(ui, inferred, NULL, rom_path, patch_path);
 }
 
 void online_ui_open_host_for_rom(online_ui_t *ui, const char *rom_path)
 {
     online_ui_open_host_for_rom_and_patch(ui, rom_path, NULL);
+}
+
+static void online_ui_resolve_room_matches(online_ui_t *ui)
+{
+    if (!ui) return;
+    for (int i = 0; i < ui->room_count; i++) {
+        const online_room_summary_t *r = &ui->rooms[i];
+        enum core rcore = core_from_system_str(r->system);
+        if (r->rom_sha256[0])
+            online_rom_index_match_room(&ui->roms, rcore, r->title, r->rom_sha256, false);
+        if (r->is_modded && r->base_rom_sha256[0])
+            online_rom_index_match_room(&ui->roms, rcore, r->title, r->base_rom_sha256, false);
+    }
 }
 
 void online_ui_refresh_rooms(online_ui_t *ui)
@@ -3513,6 +3721,7 @@ void online_ui_refresh_rooms(online_ui_t *ui)
                                     ui->rooms, ONLINE_MAX_ROOMS, &cnt)) {
         ui->room_count = cnt;
         online_ui_reconcile_filters(ui);
+        online_ui_resolve_room_matches(ui);
         int vis_count = online_ui_visible_rooms(ui, NULL);
         if (ui->room_sel >= vis_count) ui->room_sel = vis_count > 0 ? vis_count - 1 : 0;
         if (ui->room_top > ui->room_sel) ui->room_top = ui->room_sel;
@@ -3645,7 +3854,8 @@ static void attempt_join_by_code(online_ui_t *ui, const char *code, bool allow_n
     /* Probe first with first oriented local ROM (or zeros); if 409 rom_mismatch returns expected_rom_sha256,
        auto-locate matching ROM in SD index and join immediately! */
     int first_rom = find_first_oriented_rom(ui);
-    const char *probe_sha = (first_rom >= 0) ? ui->roms.items[first_rom].sha256
+    const char *probe_sha = (first_rom >= 0 && ui->roms.items[first_rom].sha256[0])
+        ? ui->roms.items[first_rom].sha256
         : "0000000000000000000000000000000000000000000000000000000000000000";
     online_room_detail_t rm;
     online_join_mismatch_t mm;
@@ -3903,17 +4113,31 @@ static void handle_host_patch_popup(online_ui_t *ui, int keys, bool allow_networ
 
 static void handle_host_popup(online_ui_t *ui, int keys, bool allow_network)
 {
-    if (keys & OK_B) { ui->popup = ONLINE_POPUP_NONE; return; }
-    if (keys & OK_UP) ui->host_row = (ui->host_row + 5) % 6;
-    if (keys & OK_DOWN) ui->host_row = (ui->host_row + 1) % 6;
+    if (keys & OK_B) {
+        ui->popup = ONLINE_POPUP_NONE;
+        ui->host_rom_locked = false;
+        ui->host_patch_locked = false;
+        return;
+    }
+    int vis_rows[6];
+    int n_vis = online_ui_host_visible_rows(ui, vis_rows);
+    int pos = n_vis - 1;
+    for (int i = 0; i < n_vis; i++) {
+        if (vis_rows[i] == ui->host_row) { pos = i; break; }
+    }
+    if (n_vis > 0) ui->host_row = vis_rows[pos];
+    if ((keys & OK_UP) && n_vis > 0)
+        ui->host_row = vis_rows[(pos + n_vis - 1) % n_vis];
+    if ((keys & OK_DOWN) && n_vis > 0)
+        ui->host_row = vis_rows[(pos + 1) % n_vis];
     if (keys & (OK_LEFT | OK_RIGHT)) {
         int d = (keys & OK_RIGHT) ? 1 : -1;
-        if (ui->host_row == 0 && ui->roms.count > 0) {
+        if (ui->host_row == 0 && !ui->host_rom_locked && ui->roms.count > 0) {
             enum core prev_core = host_selected_core(ui);
             int next_idx = find_next_oriented_rom(ui, ui->host_rom_idx, d);
             if (next_idx >= 0) ui->host_rom_idx = next_idx;
             if (host_selected_core(ui) != prev_core) ui->host_patch_idx = -1;
-        } else if (ui->host_row == 1) {
+        } else if (ui->host_row == 1 && !ui->host_patch_locked) {
             enum core hc = host_selected_core(ui);
             if (hc != ARCADE && hc != ARCADE_TATE) {
                 const online_patch_index_t *pidx = patches_for_core(ui, hc);
@@ -3931,7 +4155,7 @@ static void handle_host_popup(online_ui_t *ui, int keys, bool allow_network)
             if (ui->host_delay > 6) ui->host_delay = 1;
         }
     }
-    if ((keys & OK_A) && ui->host_row == 1) {
+    if ((keys & OK_A) && ui->host_row == 1 && !ui->host_patch_locked) {
         enum core hc = host_selected_core(ui);
         if (hc != ARCADE && hc != ARCADE_TATE) {
             ui->patch_picker_sel = ui->host_patch_idx + 1;
@@ -3940,8 +4164,8 @@ static void handle_host_popup(online_ui_t *ui, int keys, bool allow_network)
         }
         return;
     }
-    if ((keys & OK_A) && (ui->host_row == 5 || (keys & OK_PLUS))) {
-        const online_rom_entry_t *rom = host_selected_rom(ui);
+    if (((keys & OK_A) && ui->host_row == 5) || (keys & OK_PLUS)) {
+        online_rom_entry_t *rom = host_selected_rom_mut(ui);
         if (!rom) {
             online_ui_set_toast(ui, ui->tate_ui ? "NO TATE ZIPS FOUND ON SD"
                                                 : "NO ONLINE ROMS FOUND ON SD", true, 240);
@@ -4016,6 +4240,10 @@ static void handle_host_popup(online_ui_t *ui, int keys, bool allow_network)
             req.patch.size = pinfo.size;
             snprintf(req.patch.sha256, sizeof req.patch.sha256, "%s", patch_sha);
         } else {
+            if (!online_rom_entry_ensure_sha(rom)) {
+                online_ui_set_toast(ui, "FAILED TO HASH ROM ON SD", true, 240);
+                return;
+            }
             snprintf(req.rom_sha256, sizeof req.rom_sha256, "%s", rom->sha256);
         }
 
@@ -4039,6 +4267,8 @@ static void handle_host_popup(online_ui_t *ui, int keys, bool allow_network)
             ui->base_rom_verified = true;
             ui->rom_verified = true;
             ui->popup = ONLINE_POPUP_NONE;
+            ui->host_rom_locked = false;
+            ui->host_patch_locked = false;
             ui->screen = ONLINE_SCR_WAITING;
         } else {
             free(staged_patch);
@@ -4333,9 +4563,15 @@ void online_ui_handle_input(online_ui_t *ui, int keys, bool allow_network)
     } else if ((keys & OK_DOWN) && vis_count > 0) {
         ui->room_sel = (ui->room_sel + 1) % vis_count;
     } else if (keys & OK_PLUS) {
-        int first = find_first_oriented_rom(ui);
-        if (first >= 0 && !rom_matches_orientation(ui, &ui->roms.items[ui->host_rom_idx]))
-            ui->host_rom_idx = first;
+        ui->host_rom_locked = false;
+        ui->host_patch_locked = false;
+        int pick = find_first_rom_for_sys_filter(ui);
+        if (pick >= 0) {
+            enum core prev_c = (ui->host_rom_idx >= 0 && ui->host_rom_idx < ui->roms.count)
+                               ? ui->roms.items[ui->host_rom_idx].core : NES;
+            ui->host_rom_idx = pick;
+            if (ui->roms.items[pick].core != prev_c) ui->host_patch_idx = -1;
+        }
         ui->popup = ONLINE_POPUP_HOST;
         ui->host_row = 0;
     } else if (keys & OK_ONE) {
@@ -4351,11 +4587,14 @@ void online_ui_handle_input(online_ui_t *ui, int keys, bool allow_network)
         }
         enum core rcore = core_from_system_str(r->system);
         const online_patch_index_t *pidx = patches_for_core(ui, rcore);
-        const online_rom_entry_t *m = online_rom_index_find_sha(&ui->roms, r->rom_sha256);
+        const online_rom_entry_t *m = online_rom_index_match_room(&ui->roms, rcore, r->title, r->rom_sha256, true);
+        if (!m) m = online_rom_index_find_sha(&ui->roms, r->rom_sha256);
         const online_rom_entry_t *bm =
             (r->is_modded && r->base_rom_sha256[0])
-                ? online_rom_index_find_sha(&ui->roms, r->base_rom_sha256)
+                ? online_rom_index_match_room(&ui->roms, rcore, r->title, r->base_rom_sha256, true)
                 : NULL;
+        if (!bm && r->is_modded && r->base_rom_sha256[0])
+            bm = online_rom_index_find_sha(&ui->roms, r->base_rom_sha256);
         const online_patch_entry_t *lp =
             (r->is_modded && r->patch.present)
                 ? online_patch_index_find_sha(pidx, r->patch.sha256)

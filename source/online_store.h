@@ -14,7 +14,7 @@
 
 #define ONLINE_TAG_MIN       3
 #define ONLINE_TAG_MAX       10
-#define ONLINE_MAX_ROMS      512
+#define ONLINE_MAX_ROMS_LIMIT 16384
 #define ONLINE_MAX_SOCIAL    32
 #define ONLINE_URL_MAX       192
 
@@ -104,12 +104,15 @@ typedef struct {
     char title[96];
     char sha256[65];
     uint32_t size;
+    uint8_t sha_state;   /* 0 = unhashed (lazy), 1 = hashed ok, 2 = hash failed */
 } online_rom_entry_t;
 
 typedef struct {
     online_rom_entry_t *items;
     int count;
     int cap;
+    int *buckets;        /* open-addressed path hash table (item_idx + 1, 0 = empty) */
+    int bucket_cap;
 } online_rom_index_t;
 
 /* Launch handoff parameters received from lobby server (strictly wired-in emulators only:
@@ -180,8 +183,14 @@ const char *online_engine_short_label(const char *engine);
 bool online_rom_hash_file_for_core(enum core core, const char *path,
                                    char sha256_out[65], uint32_t *size_out);
 bool online_rom_hash_file(const char *path, char sha256_out[65], uint32_t *size_out);
+enum core online_infer_core_from_path(const char *path);
+bool online_rom_entry_ensure_sha(online_rom_entry_t *e);
+bool online_rom_resolve_entry(online_rom_entry_t *out, enum core core,
+                              const char *path, const char *opt_title);
 void online_rom_index_init(online_rom_index_t *idx);
 void online_rom_index_free(online_rom_index_t *idx);
+int online_rom_index_add_entry(online_rom_index_t *idx, enum core core,
+                               const char *path, const char *opt_title);
 int online_rom_index_scan_dir_for_core(online_rom_index_t *idx, enum core core,
                                        const char *dir_path, int max_depth);
 int online_rom_index_scan_dir(online_rom_index_t *idx, const char *dir_path, int max_depth);
@@ -191,6 +200,15 @@ int online_rom_index_scan_genesis(online_rom_index_t *idx);
 int online_rom_index_scan_arcade(online_rom_index_t *idx);
 int online_rom_index_scan_tate(online_rom_index_t *idx);
 int online_rom_index_scan_all_online(online_rom_index_t *idx);
+const online_rom_entry_t *online_rom_index_find_sha_cached(const online_rom_index_t *idx,
+                                                           enum core core,
+                                                           bool any_core,
+                                                           const char *sha256_hex);
+const online_rom_entry_t *online_rom_index_match_room(const online_rom_index_t *idx,
+                                                      enum core core,
+                                                      const char *title_hint,
+                                                      const char *sha256_hex,
+                                                      bool full_scan);
 const online_rom_entry_t *online_rom_index_find_sha(const online_rom_index_t *idx,
                                                     const char *sha256_hex);
 const online_rom_entry_t *online_rom_index_find_sha_for_core(const online_rom_index_t *idx,

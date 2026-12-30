@@ -2052,6 +2052,264 @@ static void test_offline_large_bps_and_offline_diag(void)
     puts("[PASS] Offline 4 MB patch cap (640 KB GBC BPS), 256 KB online cap preserved & OFFLINE diagnostics safe bounds");
 }
 
+static void test_locked_host_and_over_512_roms(void)
+{
+    /* Reproduce Joel's real Wii SD card: >700 NES ROMs + SNES Metal Warriors +
+     * Genesis Streets of Rage 2 + Arcade Horizontal + Arcade TATE. */
+    mkdir("sd:/fceugx", 0777);
+    mkdir("sd:/fceugx/roms", 0777);
+    mkdir("sd:/fceugx/roms/NES", 0777);
+    mkdir("sd:/snes9xgx", 0777);
+    mkdir("sd:/snes9xgx/roms", 0777);
+    mkdir("sd:/genplus", 0777);
+    mkdir("sd:/genplus/roms", 0777);
+    mkdir("sd:/roms", 0777);
+    mkdir("sd:/roms/arcade", 0777);
+    mkdir("sd:/roms/arcade/cps2", 0777);
+    mkdir("sd:/roms/arcade/TATE", 0777);
+    mkdir("sd:/roms/arcade/TATE/classic", 0777);
+
+    /* Write 750 NES ROMs starting with "10-Yard Fight (USA).nes" (exceeds old 512 cap!) */
+    uint8_t nes_buf[32];
+    memcpy(nes_buf, "NES\x1a\x01\x01\x00\x00", 8);
+    {
+        FILE *f = fopen("sd:/fceugx/roms/NES/10-Yard Fight (USA).nes", "wb");
+        assert(f != NULL);
+        memset(nes_buf + 8, 0x10, 24);
+        assert(fwrite(nes_buf, 1, sizeof nes_buf, f) == sizeof nes_buf && fclose(f) == 0);
+    }
+    for (int i = 0; i < 749; i++) {
+        char p[256];
+        snprintf(p, sizeof p, "sd:/fceugx/roms/NES/NES Bulk %03d (USA).nes", i);
+        nes_buf[8] = (uint8_t)(i & 0xff);
+        nes_buf[9] = (uint8_t)((i >> 8) & 0xff);
+        FILE *f = fopen(p, "wb");
+        assert(f && fwrite(nes_buf, 1, sizeof nes_buf, f) == sizeof nes_buf && fclose(f) == 0);
+    }
+
+    /* SNES Metal Warriors (USA).sfc */
+    uint8_t mw_rom[8192];
+    for (size_t i = 0; i < sizeof mw_rom; i++) mw_rom[i] = (uint8_t)((i * 53u + 19u) & 0xffu);
+    const char *mw_path = "sd:/snes9xgx/roms/Metal Warriors (USA).sfc";
+    {
+        FILE *f = fopen(mw_path, "wb");
+        assert(f && fwrite(mw_rom, 1, sizeof mw_rom, f) == sizeof mw_rom && fclose(f) == 0);
+    }
+    char mw_sha[65];
+    assert(online_rom_hash_file_for_core(SNES, mw_path, mw_sha, NULL));
+
+    /* Genesis Streets of Rage 2 (USA).md */
+    uint8_t sor2_rom[16384];
+    for (size_t i = 0; i < sizeof sor2_rom; i++) sor2_rom[i] = (uint8_t)((i * 37u + 11u) & 0xffu);
+    memcpy(sor2_rom + 0x100, "SEGA GENESIS    ", 16);
+    const char *sor2_path = "sd:/genplus/roms/Streets of Rage 2 (USA).md";
+    {
+        FILE *f = fopen(sor2_path, "wb");
+        assert(f && fwrite(sor2_rom, 1, sizeof sor2_rom, f) == sizeof sor2_rom && fclose(f) == 0);
+    }
+    char sor2_sha[65];
+    assert(online_rom_hash_file_for_core(GENESIS, sor2_path, sor2_sha, NULL));
+
+    /* Arcade Horizontal & TATE */
+    const char *mvsc_path = "sd:/roms/arcade/cps2/mvsc.zip";
+    const char *ddp_path  = "sd:/roms/arcade/TATE/classic/ddonpach.zip";
+    char mvsc_sha[65], ddp_sha[65];
+    assert(online_rom_hash_file_for_core(ARCADE, mvsc_path, mvsc_sha, NULL));
+    assert(online_rom_hash_file_for_core(ARCADE_TATE, ddp_path, ddp_sha, NULL));
+
+    /* 1. Scan all Online systems -> MUST index >750 ROMs across ALL 5 systems with lazy SHA-256! */
+    online_ui_t *ui = calloc(1, sizeof *ui);
+    assert(ui != NULL);
+    online_ui_init(ui, true, "USB PAD");
+    assert(ui->roms.count >= 754);
+
+    int cnt_nes = 0, cnt_snes = 0, cnt_gen = 0, cnt_arc = 0, cnt_tate = 0, cnt_unhashed = 0;
+    for (int i = 0; i < ui->roms.count; i++) {
+        if (ui->roms.items[i].core == NES) cnt_nes++;
+        else if (ui->roms.items[i].core == SNES) cnt_snes++;
+        else if (ui->roms.items[i].core == GENESIS) cnt_gen++;
+        else if (ui->roms.items[i].core == ARCADE) cnt_arc++;
+        else if (ui->roms.items[i].core == ARCADE_TATE) cnt_tate++;
+        if (ui->roms.items[i].sha256[0] == '\0') cnt_unhashed++;
+    }
+    assert(cnt_nes >= 750);
+    assert(cnt_snes >= 1 && cnt_gen >= 1 && cnt_arc >= 1 && cnt_tate >= 1);
+    assert(cnt_unhashed == ui->roms.count); /* Strictly lazy: zero eager hashing on scan! */
+
+    /* Lazy SHA-256 matching still finds SNES Metal Warriors & Genesis & Arcade & TATE beyond 512! */
+    const online_rom_entry_t *found_mw = online_rom_index_match_room(&ui->roms, SNES, "METAL WARRIORS", mw_sha, true);
+    assert(found_mw != NULL && found_mw->core == SNES && strcmp(found_mw->path, mw_path) == 0);
+    const online_rom_entry_t *found_sor2 = online_rom_index_find_sha_for_core(&ui->roms, GENESIS, sor2_sha);
+    assert(found_sor2 != NULL && found_sor2->core == GENESIS && strcmp(found_sor2->path, sor2_path) == 0);
+    const online_rom_entry_t *found_mvsc = online_rom_index_find_sha_for_core(&ui->roms, ARCADE, mvsc_sha);
+    assert(found_mvsc != NULL && found_mvsc->core == ARCADE && strcmp(found_mvsc->path, mvsc_path) == 0);
+    const online_rom_entry_t *found_ddp = online_rom_index_find_sha_for_core(&ui->roms, ARCADE_TATE, ddp_sha);
+    assert(found_ddp != NULL && found_ddp->core == ARCADE_TATE && strcmp(found_ddp->path, ddp_path) == 0);
+
+    static uint32_t fb[ONLINE_W * ONLINE_H];
+    online_canvas_t canvas;
+    online_canvas_init(&canvas, fb, true);
+
+    /* 2. PLAY ONLINE on SNES Metal Warriors -> HOST SNES MATCH [SNES9XGX] LOCKED to METAL WARRIORS,
+     *    NO ROM-picker row, NEVER NES 10-Yard Fight! */
+    online_ui_open_host_for_game(ui, SNES, "Metal Warriors", mw_path, NULL);
+    assert(ui->popup == ONLINE_POPUP_HOST);
+    assert(ui->host_rom_locked == true);
+    assert(!online_ui_is_rot90(ui));
+    assert(ui->host_row == 5); /* Starts cleanly on CREATE ROOM & OPEN LOBBY */
+
+    const online_rom_entry_t *act = online_ui_host_active_rom(ui);
+    assert(act != NULL);
+    assert(act->core == SNES);
+    assert(strcmp(act->engine, "snes9xgx") == 0);
+    assert(strcmp(act->title, "Metal Warriors") == 0);
+    assert(strcmp(act->path, mw_path) == 0);
+    assert(strcmp(act->sha256, mw_sha) == 0);
+
+    int rows[6];
+    int nrows = online_ui_host_visible_rows(ui, rows);
+    assert(nrows >= 4 && nrows <= 5);
+    bool has_rom_row = false, has_vis = false, has_mode = false, has_delay = false, has_create = false;
+    for (int i = 0; i < nrows; i++) {
+        if (rows[i] == 0) has_rom_row = true;
+        if (rows[i] == 2) has_vis = true;
+        if (rows[i] == 3) has_mode = true;
+        if (rows[i] == 4) has_delay = true;
+        if (rows[i] == 5) has_create = true;
+    }
+    assert(!has_rom_row && has_vis && has_mode && has_delay && has_create);
+
+    /* Navigation cycles ONLY room setup options + Create Room; NEVER lands on row 0 or changes ROM! */
+    for (int step = 0; step < 12; step++) {
+        online_ui_handle_input(ui, OK_DOWN, false);
+        assert(ui->host_row != 0);
+        online_ui_handle_input(ui, OK_RIGHT, false);
+        const online_rom_entry_t *cur = online_ui_host_active_rom(ui);
+        assert(cur != NULL && cur->core == SNES && strcmp(cur->path, mw_path) == 0);
+    }
+    /* Strict 16px CRT safe area + comfortable bezel margin check */
+    online_ui_draw(ui, &canvas);
+    assert_safe_bounds("host-locked-snes-mw", &canvas);
+    online_ui_draw_host_popup_only(ui, &canvas);
+    assert(canvas.min_x >= 28 && canvas.max_x <= 294 && canvas.min_y >= 22 && canvas.max_y <= 216);
+
+    /* 3. PLAY ONLINE on Genesis Streets of Rage 2 -> HOST GENESIS MATCH [GENPLUS-GX] locked */
+    online_ui_open_host_for_game(ui, GENESIS, "Streets of Rage 2", sor2_path, NULL);
+    assert(ui->host_rom_locked == true && !online_ui_is_rot90(ui) && ui->host_row == 5);
+    act = online_ui_host_active_rom(ui);
+    assert(act && act->core == GENESIS && strcmp(act->engine, "genplus-gx") == 0 &&
+           strcmp(act->title, "Streets of Rage 2") == 0 && strcmp(act->sha256, sor2_sha) == 0);
+    nrows = online_ui_host_visible_rows(ui, rows);
+    for (int i = 0; i < nrows; i++) assert(rows[i] != 0);
+    online_ui_draw(ui, &canvas);
+    assert_safe_bounds("host-locked-genesis", &canvas);
+    online_ui_draw_host_popup_only(ui, &canvas);
+    assert(canvas.min_x >= 28 && canvas.max_x <= 294 && canvas.min_y >= 22 && canvas.max_y <= 216);
+
+    /* 4. PLAY ONLINE on Arcade Horizontal Marvel vs Capcom -> HOST ARCADE MATCH [CPS2] locked, 4 rows (no ROM/PATCH) */
+    online_ui_open_host_for_game(ui, ARCADE, "Marvel vs Capcom", mvsc_path, NULL);
+    assert(ui->host_rom_locked == true && !online_ui_is_rot90(ui) && ui->host_row == 5);
+    act = online_ui_host_active_rom(ui);
+    assert(act && act->core == ARCADE && strcmp(act->engine, "fbalpha2012_cps2") == 0 &&
+           strcmp(act->title, "Marvel vs Capcom") == 0 && strcmp(act->sha256, mvsc_sha) == 0);
+    nrows = online_ui_host_visible_rows(ui, rows);
+    assert(nrows == 4 && rows[0] == 2 && rows[1] == 3 && rows[2] == 4 && rows[3] == 5);
+    online_ui_draw(ui, &canvas);
+    assert_safe_bounds("host-locked-arcade", &canvas);
+    online_ui_draw_host_popup_only(ui, &canvas);
+    assert(canvas.min_x >= 28 && canvas.max_x <= 294 && canvas.min_y >= 22 && canvas.max_y <= 216);
+
+    /* 5. PLAY ONLINE on Arcade TATE DoDonPachi -> rotated 90-degree HOST TATE ROOM [FBA2012] locked */
+    online_ui_open_host_for_game(ui, ARCADE_TATE, "DoDonPachi", ddp_path, NULL);
+    assert(ui->host_rom_locked == true && online_ui_is_rot90(ui) && ui->host_row == 5);
+    act = online_ui_host_active_rom(ui);
+    assert(act && act->core == ARCADE_TATE && strcmp(act->engine, "fbalpha2012") == 0 &&
+           strcmp(act->title, "DoDonPachi") == 0 && strcmp(act->sha256, ddp_sha) == 0);
+    nrows = online_ui_host_visible_rows(ui, rows);
+    assert(nrows == 4 && rows[0] == 2 && rows[1] == 3 && rows[2] == 4 && rows[3] == 5);
+    online_ui_draw(ui, &canvas);
+    assert(canvas.rot90 == true);
+    assert_tate_safe_bounds("host-locked-tate", &canvas);
+    online_ui_draw_host_popup_only(ui, &canvas);
+    {
+        int log_x0 = ONLINE_TATE_W - canvas.max_y;
+        int log_x1 = ONLINE_TATE_W - canvas.min_y;
+        int log_y0 = canvas.min_x;
+        int log_y1 = canvas.max_x;
+        assert(log_x0 >= 22 && log_x1 <= 218 && log_y0 >= 30 && log_y1 <= 286);
+    }
+
+    /* 6. Press B -> returns to Lobby Browser, clears lock; + HOST shows ROM picker cleanly
+     *    defaulting to active lobby tab's system (SNES beyond 512 NES ROMs)! */
+    online_ui_handle_input(ui, OK_B, false);
+    assert(ui->popup == ONLINE_POPUP_NONE && ui->host_rom_locked == false);
+
+    ui->room_count = 1;
+    memset(&ui->rooms[0], 0, sizeof ui->rooms[0]);
+    strcpy(ui->rooms[0].id, "s01");
+    strcpy(ui->rooms[0].system, "snes");
+    strcpy(ui->rooms[0].engine, "snes9xgx");
+    strcpy(ui->rooms[0].orientation, "horizontal");
+    strcpy(ui->rooms[0].title, "METAL WARRIORS");
+    ui->sys_filter = ONLINE_SYS_SNES;
+    ui->tate_ui = false;
+    ui->entered_from_tate = false;
+
+    online_ui_handle_input(ui, OK_PLUS, false);
+    assert(ui->popup == ONLINE_POPUP_HOST);
+    assert(ui->host_rom_locked == false);
+    assert(ui->host_row == 0); /* ROM picker row active */
+    nrows = online_ui_host_visible_rows(ui, rows);
+    assert(nrows == 6 && rows[0] == 0);
+    act = online_ui_host_active_rom(ui);
+    assert(act != NULL && act->core == SNES); /* Defaulted cleanly to SNES tab beyond 512 NES ROMs! */
+    int before_idx = ui->host_rom_idx;
+    online_ui_handle_input(ui, OK_RIGHT, false);
+    assert(ui->host_rom_idx != before_idx); /* ROM picker cycles cleanly */
+    online_ui_draw(ui, &canvas);
+    assert(canvas.rot90 == false);
+    assert_safe_bounds("host-unlocked-horiz", &canvas);
+    online_ui_draw_host_popup_only(ui, &canvas);
+    assert(canvas.min_x >= 28 && canvas.max_x <= 294 && canvas.min_y >= 22 && canvas.max_y <= 216);
+
+    /* Unlocked TATE Host popup safe margin check */
+    online_ui_handle_input(ui, OK_B, false);
+    online_ui_set_tate_mode(ui, true);
+    online_ui_handle_input(ui, OK_PLUS, false);
+    assert(ui->popup == ONLINE_POPUP_HOST && !ui->host_rom_locked && ui->host_row == 0);
+    act = online_ui_host_active_rom(ui);
+    assert(act != NULL && act->core == ARCADE_TATE);
+    online_ui_draw(ui, &canvas);
+    assert(canvas.rot90 == true);
+    assert_tate_safe_bounds("host-unlocked-tate", &canvas);
+    online_ui_draw_host_popup_only(ui, &canvas);
+    {
+        int log_x0 = ONLINE_TATE_W - canvas.max_y;
+        int log_x1 = ONLINE_TATE_W - canvas.min_y;
+        int log_y0 = canvas.min_x;
+        int log_y1 = canvas.max_x;
+        assert(log_x0 >= 22 && log_x1 <= 218 && log_y0 >= 30 && log_y1 <= 286);
+    }
+
+    /* 7. Direct resolution safety: even on an empty index, PLAY ONLINE on Metal Warriors
+     *    resolves SNES Metal Warriors directly and NEVER falls back to NES! */
+    online_ui_t *empty_ui = calloc(1, sizeof *empty_ui);
+    assert(empty_ui != NULL);
+    online_ui_init(empty_ui, false, "USB PAD");
+    assert(empty_ui->roms.count == 0);
+    online_ui_open_host_for_rom(empty_ui, mw_path);
+    act = online_ui_host_active_rom(empty_ui);
+    assert(empty_ui->host_rom_locked == true);
+    assert(act != NULL && act->core == SNES && strcmp(act->engine, "snes9xgx") == 0 &&
+           strcmp(act->title, "Metal Warriors") == 0 && strcmp(act->sha256, mw_sha) == 0);
+    online_ui_free(empty_ui);
+    free(empty_ui);
+
+    online_ui_free(ui);
+    free(ui);
+    puts("[PASS] >750 NES ROMs + locked-game PLAY ONLINE (SNES Metal Warriors/Gen/Arcade/TATE) + unlocked +HOST & CRT safe bounds");
+}
+
 int main(void)
 {
     test_ed25519_rfc8032();
@@ -2065,6 +2323,7 @@ int main(void)
     test_arcade_tate_stage1_roms_handoff_and_ui();
     test_tate_online_and_dynamic_pills();
     test_offline_large_bps_and_offline_diag();
+    test_locked_host_and_over_512_roms();
     puts("ALL SCANLINE ONLINE NES + SNES + GENESIS + ARCADE + TATE UNIT TESTS PASSED");
     return 0;
 }

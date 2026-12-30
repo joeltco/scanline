@@ -749,6 +749,139 @@ bool online_rom_hash_file(const char *path, char sha256_out[65], uint32_t *size_
     return online_rom_hash_file_for_core(NES, path, sha256_out, size_out);
 }
 
+static uint32_t fnv1a_path(const char *s)
+{
+    uint32_t h = 2166136261u;
+    for (; *s; s++) {
+        h ^= (unsigned char)*s;
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static bool rom_index_rehash(online_rom_index_t *idx, int min_cap)
+{
+    int cap = idx->bucket_cap ? idx->bucket_cap : 128;
+    while (cap < min_cap) cap *= 2;
+    int *nb = calloc((size_t)cap, sizeof *nb);
+    if (!nb) return false;
+    int mask = cap - 1;
+    for (int i = 0; i < idx->count; i++) {
+        uint32_t slot = fnv1a_path(idx->items[i].path) & (uint32_t)mask;
+        while (nb[slot] != 0) slot = (slot + 1u) & (uint32_t)mask;
+        nb[slot] = i + 1;
+    }
+    free(idx->buckets);
+    idx->buckets = nb;
+    idx->bucket_cap = cap;
+    return true;
+}
+
+static int rom_index_find_path(online_rom_index_t *idx, const char *path)
+{
+    if (!idx || !path || idx->count <= 0) return -1;
+    if (!idx->buckets) {
+        if (!rom_index_rehash(idx, idx->count * 2 + 64)) {
+            for (int i = 0; i < idx->count; i++) {
+                if (!strcmp(idx->items[i].path, path)) return i;
+            }
+            return -1;
+        }
+    }
+    int mask = idx->bucket_cap - 1;
+    uint32_t slot = fnv1a_path(path) & (uint32_t)mask;
+    while (idx->buckets[slot] != 0) {
+        int pos = idx->buckets[slot] - 1;
+        if (pos >= 0 && pos < idx->count && !strcmp(idx->items[pos].path, path))
+            return pos;
+        slot = (slot + 1u) & (uint32_t)mask;
+    }
+    return -1;
+}
+
+static const char *engine_for_core_and_path(enum core core, const char *path)
+{
+    if (core == ARCADE || core == ARCADE_TATE)
+        return online_arcade_engine_for_path(core, path);
+    if (core == GENESIS) return "genplus-gx";
+    if (core == SNES) return "snes9xgx";
+    return "fceugx";
+}
+
+enum core online_infer_core_from_path(const char *path)
+{
+    if (!path || !*path) return NES;
+    if (systems[ARCADE_TATE].root &&
+        !strncmp(path, systems[ARCADE_TATE].root, strlen(systems[ARCADE_TATE].root)) &&
+        path[strlen(systems[ARCADE_TATE].root)] == '/')
+        return ARCADE_TATE;
+    if (systems[ARCADE].root &&
+        !strncmp(path, systems[ARCADE].root, strlen(systems[ARCADE].root)) &&
+        path[strlen(systems[ARCADE].root)] == '/')
+        return ARCADE;
+    if ((systems[SNES].root &&
+         !strncmp(path, systems[SNES].root, strlen(systems[SNES].root)) &&
+         path[strlen(systems[SNES].root)] == '/') ||
+        !strncasecmp(path, "sd:/roms/snes/", 14) ||
+        has_ext_ci(path, ".sfc") || has_ext_ci(path, ".smc") ||
+        has_ext_ci(path, ".fig") || has_ext_ci(path, ".swc"))
+        return SNES;
+    if ((systems[GENESIS].root &&
+         !strncmp(path, systems[GENESIS].root, strlen(systems[GENESIS].root)) &&
+         path[strlen(systems[GENESIS].root)] == '/') ||
+        !strncasecmp(path, "sd:/roms/genesis/", 17) ||
+        !strncasecmp(path, "sd:/roms/gen/", 13) ||
+        has_ext_ci(path, ".md") || has_ext_ci(path, ".gen") ||
+        has_ext_ci(path, ".smd") || has_ext_ci(path, ".bin"))
+        return GENESIS;
+    return NES;
+}
+
+bool online_rom_entry_ensure_sha(online_rom_entry_t *e)
+{
+    if (!e) return false;
+    if (e->sha256[0] != '\0') {
+        e->sha_state = 1;
+        return true;
+    }
+    if (e->sha_state == 2) return false;
+    if (!e->path[0]) {
+        e->sha_state = 2;
+        return false;
+    }
+    uint32_t sz = 0;
+    if (!online_rom_hash_file_for_core(e->core, e->path, e->sha256, &sz)) {
+        e->sha256[0] = 0;
+        e->sha_state = 2;
+        return false;
+    }
+    e->size = sz;
+    e->sha_state = 1;
+    return true;
+}
+
+bool online_rom_resolve_entry(online_rom_entry_t *out, enum core core,
+                              const char *path, const char *opt_title)
+{
+    if (!out || !path || !*path) return false;
+    memset(out, 0, sizeof *out);
+    out->core = core;
+    const char *eng = engine_for_core_and_path(core, path);
+    if (!eng) {
+        if (core == ARCADE || core == ARCADE_TATE) eng = "fbalpha2012";
+        else if (core == GENESIS) eng = "genplus-gx";
+        else if (core == SNES) eng = "snes9xgx";
+        else eng = "fceugx";
+    }
+    snprintf(out->engine, sizeof out->engine, "%s", eng);
+    snprintf(out->path, sizeof out->path, "%s", path);
+    if (opt_title && *opt_title)
+        snprintf(out->title, sizeof out->title, "%s", opt_title);
+    else
+        rom_display_name(out->title, sizeof out->title, path);
+    return online_rom_entry_ensure_sha(out);
+}
+
 void online_rom_index_init(online_rom_index_t *idx)
 {
     memset(idx, 0, sizeof *idx);
@@ -757,41 +890,32 @@ void online_rom_index_init(online_rom_index_t *idx)
 void online_rom_index_free(online_rom_index_t *idx)
 {
     free(idx->items);
+    free(idx->buckets);
     memset(idx, 0, sizeof *idx);
 }
 
-static bool rom_index_add_core_titled(online_rom_index_t *idx, enum core core,
-                                      const char *path, const char *opt_title)
+static int rom_index_add_core_lazy(online_rom_index_t *idx, enum core core,
+                                   const char *path, const char *opt_title,
+                                   uint32_t opt_size)
 {
-    if (idx->count >= ONLINE_MAX_ROMS) return false;
-    for (int i = 0; i < idx->count; i++) {
-        if (!strcmp(idx->items[i].path, path)) return true;
-    }
-    const char *eng = NULL;
-    if (core == ARCADE || core == ARCADE_TATE) {
-        eng = online_arcade_engine_for_path(core, path);
-        if (!eng) return false;
-    } else if (core == GENESIS) {
-        eng = "genplus-gx";
-    } else if (core == SNES) {
-        eng = "snes9xgx";
-    } else {
-        eng = "fceugx";
-    }
+    if (!idx || !path || !*path) return -1;
+    int existing = rom_index_find_path(idx, path);
+    if (existing >= 0) return existing;
+    if (idx->count >= ONLINE_MAX_ROMS_LIMIT) return -1;
 
-    char sha[65];
-    uint32_t sz = 0;
-    if (!online_rom_hash_file_for_core(core, path, sha, &sz)) return false;
+    const char *eng = engine_for_core_and_path(core, path);
+    if (!eng) return -1;
 
     if (idx->count == idx->cap) {
-        int next_cap = idx->cap ? idx->cap * 2 : 32;
-        if (next_cap > ONLINE_MAX_ROMS) next_cap = ONLINE_MAX_ROMS;
+        int next_cap = idx->cap ? idx->cap * 2 : 64;
+        if (next_cap > ONLINE_MAX_ROMS_LIMIT) next_cap = ONLINE_MAX_ROMS_LIMIT;
         online_rom_entry_t *next = realloc(idx->items, (size_t)next_cap * sizeof *next);
-        if (!next) return false;
+        if (!next) return -1;
         idx->items = next;
         idx->cap = next_cap;
     }
-    online_rom_entry_t *e = &idx->items[idx->count++];
+    int pos = idx->count++;
+    online_rom_entry_t *e = &idx->items[pos];
     memset(e, 0, sizeof *e);
     e->core = core;
     snprintf(e->engine, sizeof e->engine, "%s", eng);
@@ -800,14 +924,24 @@ static bool rom_index_add_core_titled(online_rom_index_t *idx, enum core core,
         snprintf(e->title, sizeof e->title, "%s", opt_title);
     else
         rom_display_name(e->title, sizeof e->title, path);
-    memcpy(e->sha256, sha, 65);
-    e->size = sz;
-    return true;
+    e->size = opt_size;
+    e->sha_state = 0; /* Lazy SHA-256: computed on-demand */
+
+    if (!idx->buckets || (idx->count * 2 >= idx->bucket_cap)) {
+        rom_index_rehash(idx, idx->count * 2 + 64);
+    } else {
+        int mask = idx->bucket_cap - 1;
+        uint32_t slot = fnv1a_path(e->path) & (uint32_t)mask;
+        while (idx->buckets[slot] != 0) slot = (slot + 1u) & (uint32_t)mask;
+        idx->buckets[slot] = pos + 1;
+    }
+    return pos;
 }
 
-static bool rom_index_add_core(online_rom_index_t *idx, enum core core, const char *path)
+int online_rom_index_add_entry(online_rom_index_t *idx, enum core core,
+                               const char *path, const char *opt_title)
 {
-    return rom_index_add_core_titled(idx, core, path, NULL);
+    return rom_index_add_core_lazy(idx, core, path, opt_title, 0);
 }
 
 static bool is_rom_filename_for_core(enum core core, const char *name)
@@ -837,7 +971,7 @@ int online_rom_index_scan_dir_for_core(online_rom_index_t *idx, enum core core,
     if (!d) return 0;
     int added = 0;
     struct dirent *de;
-    while ((de = readdir(d)) != NULL && idx->count < ONLINE_MAX_ROMS) {
+    while ((de = readdir(d)) != NULL && idx->count < ONLINE_MAX_ROMS_LIMIT) {
         const char *name = de->d_name;
         if (name[0] == '.' || rom_is_hack_filename(name)) continue;
         char full[ROM_PATH];
@@ -854,7 +988,10 @@ int online_rom_index_scan_dir_for_core(online_rom_index_t *idx, enum core core,
             if (max_depth > 0)
                 added += online_rom_index_scan_dir_for_core(idx, core, full, max_depth - 1);
         } else if (S_ISREG(stp->st_mode) && stp->st_size > 0 && is_rom_filename_for_core(core, name)) {
-            if (rom_index_add_core(idx, core, full)) added++;
+            int before = idx->count;
+            if (rom_index_add_core_lazy(idx, core, full, NULL, (uint32_t)stp->st_size) >= 0 &&
+                idx->count > before)
+                added++;
         }
     }
     closedir(d);
@@ -870,8 +1007,8 @@ static online_rom_index_t *g_scan_idx;
 static enum core g_scan_core;
 static int rom_visit_cb(const char *path, const char *title)
 {
-    if (!g_scan_idx || g_scan_idx->count >= ONLINE_MAX_ROMS) return 0;
-    rom_index_add_core_titled(g_scan_idx, g_scan_core, path, title);
+    if (!g_scan_idx || g_scan_idx->count >= ONLINE_MAX_ROMS_LIMIT) return 0;
+    rom_index_add_core_lazy(g_scan_idx, g_scan_core, path, title, 0);
     return 1;
 }
 
@@ -961,13 +1098,89 @@ int online_rom_index_scan_all_online(online_rom_index_t *idx)
     return n;
 }
 
+static void normalize_title_alnum(const char *src, char *dst, size_t cap)
+{
+    size_t n = 0;
+    for (; src && *src && n + 1 < cap; src++) {
+        unsigned char c = (unsigned char)*src;
+        if (isalnum(c)) dst[n++] = (char)tolower(c);
+    }
+    dst[n] = 0;
+}
+
+static bool title_matches_hint(const char *entry_title, const char *hint)
+{
+    if (!entry_title || !*entry_title || !hint || !*hint) return false;
+    char na[96], nb[96];
+    normalize_title_alnum(entry_title, na, sizeof na);
+    normalize_title_alnum(hint, nb, sizeof nb);
+    if (!na[0] || !nb[0]) return false;
+    return strstr(na, nb) != NULL || strstr(nb, na) != NULL;
+}
+
+const online_rom_entry_t *online_rom_index_find_sha_cached(const online_rom_index_t *idx,
+                                                           enum core core,
+                                                           bool any_core,
+                                                           const char *sha256_hex)
+{
+    if (!idx || !sha256_hex || strlen(sha256_hex) != 64) return NULL;
+    for (int i = 0; i < idx->count; i++) {
+        const online_rom_entry_t *e = &idx->items[i];
+        if (!any_core && e->core != core) continue;
+        if (e->sha256[0] && !strcasecmp(e->sha256, sha256_hex))
+            return e;
+    }
+    return NULL;
+}
+
+const online_rom_entry_t *online_rom_index_match_room(const online_rom_index_t *idx,
+                                                      enum core core,
+                                                      const char *title_hint,
+                                                      const char *sha256_hex,
+                                                      bool full_scan)
+{
+    if (!idx || !sha256_hex || strlen(sha256_hex) != 64) return NULL;
+    /* Pass 1: zero-I/O check of already-hashed entries in this core. */
+    const online_rom_entry_t *hit = online_rom_index_find_sha_cached(idx, core, false, sha256_hex);
+    if (hit) return hit;
+
+    /* Pass 2: title-hint prioritized lazy hashing (hits on 1st file for matching filenames). */
+    int unhashed_in_core = 0;
+    for (int i = 0; i < idx->count; i++) {
+        online_rom_entry_t *e = &idx->items[i];
+        if (e->core != core || e->sha256[0] || e->sha_state == 2) continue;
+        if (title_hint && *title_hint && title_matches_hint(e->title, title_hint)) {
+            if (online_rom_entry_ensure_sha(e) && !strcasecmp(e->sha256, sha256_hex))
+                return e;
+        } else {
+            unhashed_in_core++;
+        }
+    }
+
+    /* Pass 3: full lazy scan of remaining unhashed entries in this core when joining
+     * or when the core has a small library (<= 64 unhashed ROMs). */
+    if (full_scan || unhashed_in_core <= 64) {
+        for (int i = 0; i < idx->count; i++) {
+            online_rom_entry_t *e = &idx->items[i];
+            if (e->core != core || e->sha256[0] || e->sha_state == 2) continue;
+            if (online_rom_entry_ensure_sha(e) && !strcasecmp(e->sha256, sha256_hex))
+                return e;
+        }
+    }
+    return NULL;
+}
+
 const online_rom_entry_t *online_rom_index_find_sha(const online_rom_index_t *idx,
                                                     const char *sha256_hex)
 {
     if (!idx || !sha256_hex || strlen(sha256_hex) != 64) return NULL;
+    const online_rom_entry_t *hit = online_rom_index_find_sha_cached(idx, NES, true, sha256_hex);
+    if (hit) return hit;
     for (int i = 0; i < idx->count; i++) {
-        if (!strcasecmp(idx->items[i].sha256, sha256_hex))
-            return &idx->items[i];
+        online_rom_entry_t *e = &idx->items[i];
+        if (e->sha256[0] || e->sha_state == 2) continue;
+        if (online_rom_entry_ensure_sha(e) && !strcasecmp(e->sha256, sha256_hex))
+            return e;
     }
     return NULL;
 }
@@ -976,12 +1189,7 @@ const online_rom_entry_t *online_rom_index_find_sha_for_core(const online_rom_in
                                                              enum core core,
                                                              const char *sha256_hex)
 {
-    if (!idx || !sha256_hex || strlen(sha256_hex) != 64) return NULL;
-    for (int i = 0; i < idx->count; i++) {
-        if (idx->items[i].core == core && !strcasecmp(idx->items[i].sha256, sha256_hex))
-            return &idx->items[i];
-    }
-    return NULL;
+    return online_rom_index_match_room(idx, core, NULL, sha256_hex, true);
 }
 
 /* --------------- FCEUGX Launch Handoff (strictly FCEUGX only) -------------- */

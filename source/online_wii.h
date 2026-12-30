@@ -77,7 +77,8 @@ static const char *online_pad_label(void)
 	return "WII PAD";
 }
 
-static void run_online_menu_ex(const char *host_rom_path, const char *host_patch_path,
+static void run_online_menu_ex(enum core host_core, const char *host_title,
+                               const char *host_rom_path, const char *host_patch_path,
                                bool start_private, const char *showcase_mode, bool tate_ui)
 {
 	bg_update_cancel();
@@ -140,7 +141,7 @@ static void run_online_menu_ex(const char *host_rom_path, const char *host_patch
 			ui->patch_picker_sel = ui->patches.count > 0 ? 1 : 0;
 		}
 		if (host_rom_path && *host_rom_path) {
-			online_ui_open_host_for_rom_and_patch(ui, host_rom_path, host_patch_path);
+			online_ui_open_host_for_game(ui, host_core, host_title, host_rom_path, host_patch_path);
 			ui->host_private = start_private;
 		}
 	}
@@ -223,7 +224,7 @@ static void run_online_menu_ex(const char *host_rom_path, const char *host_patch
 
 static void run_online_menu(const char *host_rom_path, bool start_private, const char *showcase_mode)
 {
-	run_online_menu_ex(host_rom_path, NULL, start_private, showcase_mode, tate_mode());
+	run_online_menu_ex(CORES, NULL, host_rom_path, NULL, start_private, showcase_mode, tate_mode());
 }
 
 static void report_launch_error(entry_t *e, const char *error)
@@ -313,9 +314,9 @@ static void run_game_action_popup_with_gp(entry_t *e, game_popup_t *gp,
 		const char *error = launch_dol(&cmd, true);
 		report_launch_error(e, error);
 	} else if (res == GAME_POPUP_RES_PLAY_ONLINE) {
-		run_online_menu_ex(e->path, NULL, false, NULL, tate_mode());
+		run_online_menu_ex((enum core)library, e->name, e->path, NULL, false, NULL, tate_mode());
 	} else if (res == GAME_POPUP_RES_HOST_MOD) {
-		run_online_menu_ex(e->path, patch_path, false, NULL, tate_mode());
+		run_online_menu_ex((enum core)library, e->name, e->path, patch_path, false, NULL, tate_mode());
 	}
 	ab_swap_guard = true;
 	wake_release = RELEASE_FRAMES;
@@ -463,14 +464,42 @@ static bool maybe_run_online_showcase(void)
 		}
 	}
 
+	if (!strcmp(mode, "live:play-online-snes") || !strcmp(mode, "live:play-online-tate")) {
+		bool is_tate = !strcmp(mode, "live:play-online-tate");
+		tab = T_GAMES;
+		games(is_tate ? ARCADE_TATE : SNES, 0, true);
+		list_t *l = &lists[T_GAMES];
+		int pick = -1;
+		for (int i = 0; i < l->n; i++) {
+			if (l->e[i].action == A_GAME) {
+				if (pick < 0) pick = i;
+				if (!is_tate && !strncasecmp(l->e[i].name, "Metal Warriors", 14)) {
+					pick = i;
+					break;
+				}
+				if (is_tate && (!strncasecmp(l->e[i].name, "DoDonPachi", 10) ||
+				                !strcasecmp(l->e[i].name, "ddonpach"))) {
+					pick = i;
+					break;
+				}
+			}
+		}
+		if (pick >= 0) {
+			l->sel = pick;
+			run_online_menu_ex((enum core)library, l->e[pick].name, l->e[pick].path,
+			                   NULL, false, NULL, is_tate);
+			return true;
+		}
+	}
+
 	if (!strncmp(mode, "demo:tate-", 10)) {
 		tab = T_GAMES;
 		library = ARCADE_TATE;
-		run_online_menu_ex(NULL, NULL, false, mode, true);
+		run_online_menu_ex(CORES, NULL, NULL, NULL, false, mode, true);
 		return true;
 	}
 
-	run_online_menu_ex(NULL, NULL, false, mode, false);
+	run_online_menu_ex(CORES, NULL, NULL, NULL, false, mode, false);
 	return true;
 }
 #endif

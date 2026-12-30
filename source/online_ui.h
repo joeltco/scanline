@@ -219,7 +219,10 @@ typedef struct {
     /* Host Game popup */
     int host_row;          /* 0=game, 1=patch, 2=vis, 3=mode, 4=delay, 5=create */
     int host_rom_idx;
-    int host_patch_idx;    /* -1 = NONE (Classic), >=0 = index in ui->patches */
+    int host_patch_idx;    /* -1 = NONE (Classic), >=0 = index in patches_for_core */
+    bool host_rom_locked;  /* true when opened from a specific game's PLAY ONLINE */
+    bool host_patch_locked;/* true when opened from a specific game's MODS -> HOST MOD */
+    online_rom_entry_t host_locked_rom; /* exact resolved ROM when host_rom_locked */
     bool host_private;
     bool host_rollback;
     int host_delay;
@@ -261,6 +264,10 @@ void online_ui_begin_tag_edit(online_ui_t *ui);
 void online_ui_open_host_for_rom(online_ui_t *ui, const char *rom_path);
 void online_ui_open_host_for_rom_and_patch(online_ui_t *ui, const char *rom_path,
                                            const char *patch_path);
+void online_ui_open_host_for_game(online_ui_t *ui, enum core core, const char *title,
+                                  const char *rom_path, const char *patch_path);
+int online_ui_host_visible_rows(const online_ui_t *ui, int out_rows[6]);
+const online_rom_entry_t *online_ui_host_active_rom(const online_ui_t *ui);
 void online_ui_set_toast(online_ui_t *ui, const char *msg, bool is_err, int frames);
 
 /* Dynamic filter pills, orientation state & room visibility helpers */
@@ -293,6 +300,7 @@ void online_ui_handle_input(online_ui_t *ui, int keys, bool allow_network);
 
 /* Render current screen (+ active popup) strictly within 16px CRT safe bounds */
 void online_ui_draw(const online_ui_t *ui, online_canvas_t *c);
+void online_ui_draw_host_popup_only(const online_ui_t *ui, online_canvas_t *c);
 
 /* Standalone Screen 4 renderer (Online Pause + Exit Confirmation modal) */
 void online_draw_pause_screen(const online_pause_state_t *ps, online_canvas_t *c,
