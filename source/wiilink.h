@@ -69,6 +69,8 @@ static inline wiilink_action_t wiilink_take_action(char *p, size_t n) {
 	if (p && n) p[0] = 0;
 	return WL_ACT_NONE;
 }
+static inline unsigned wiilink_retry_attempts(void) { return 0; }
+static inline uint32_t wiilink_reconnect_count(void) { return 0; }
 #else
 void wiilink_clock(char text[6], time_t rtc);
 void wiilink_init(void);
@@ -83,6 +85,8 @@ const char *wiilink_status_detail(void);
 bool wiilink_busy(void);
 const char *wiilink_banner(void);
 wiilink_action_t wiilink_take_action(char *path_out, size_t path_out_size);
+unsigned wiilink_retry_attempts(void);
+uint32_t wiilink_reconnect_count(void);
 #endif
 
 /* Pure helpers exposed for unit testing */
@@ -101,11 +105,14 @@ bool wiilink_hex_decode(const char *hex, size_t hex_len, uint8_t *out, size_t ou
 bool wiilink_ct_eq(const uint8_t *a, const uint8_t *b, size_t len);
 bool wiilink_normalize_path(const char *raw, char *canonical, size_t canonical_sz);
 bool wiilink_is_protected_rm(const char *canonical);
+uint64_t wiilink_reconnect_backoff_ms(unsigned attempts, uint64_t base_ms, uint64_t max_ms);
 
 #ifndef HW_RVL
 void wiilink_host_configure(const char *sd_root, uint16_t udp_port, uint16_t tcp_port);
 void wiilink_host_set_timeouts(uint64_t auth_ms, uint64_t idle_ms, uint64_t retry_ms,
                                uint64_t rebind_ms, uint64_t health_ms);
+void wiilink_host_set_max_retry_ms(uint64_t max_ms);
+void wiilink_host_set_link_down(bool down);
 void wiilink_host_inject_listener_fault(short revents, int poll_err);
 void wiilink_host_close_listener_fd(void);
 uint32_t wiilink_host_rebind_count(void);

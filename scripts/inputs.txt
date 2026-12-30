@@ -162,3 +162,10 @@ defaults/menu240/pcfps/config/NBlood/NBlood.opt
 tests/engines.c
 tests/engines.py
 tests/engine_ui.c
+source/mod_patch.h
+source/mod_patch.c
+source/mod_ui.h
+source/mod_ui.c
+source/mod_wii.h
+tests/wiilink.c
+tests/mod_unit.c

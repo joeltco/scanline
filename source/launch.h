@@ -34,6 +34,7 @@ extern const enum core game_order[ROOT_LIBRARIES];
 /* Folder zero is the library root. Positive IDs follow the displayed order. */
 const char *folder_name(enum core core, int folder);
 void rom_display_name(char *out, size_t size, const char *path);
+int rom_is_hack_filename(const char *name);
 int setup_defaults(void);
 const char *fps_missing(const char *path);
 int scan_roms(enum core core, int folder, rom_visitor visit);

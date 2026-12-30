@@ -6,12 +6,13 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/sd:/apps/menu240"
 cp defaults/catalog.tsv "$tmp"
-for test in engine_ui clock press menu_nav usbpad/letters usbpad/test sfx pin video fps; do
+for test in engine_ui clock press menu_nav usbpad/letters usbpad/test sfx pin wiilink video fps; do
  extra=()
  case "$test" in
  video|fps) extra=(source/launch.c);;
  sfx) extra=(source/sfx.c -lm);;
  pin) extra=(source/pin.c source/wiilink.c);;
+ wiilink) extra=(source/wiilink.c);;
  esac
  cc -O2 -Wall -Werror -Itests/usbpad/fake tests/$test.c "${extra[@]}" -o "$tmp/test"
  (cd "$tmp"; ./test)
@@ -29,10 +30,14 @@ from sign import *
 key=ec.generate_private_key(ec.SECP256R1())
 Path('release.pub').write_bytes(key.public_key().public_bytes(serialization.Encoding.PEM,serialization.PublicFormat.SubjectPublicKeyInfo))
 import trust
-for p,v in [('sd:/apps/menu240/factory',20311),('new',20312)]:
+for p,v in [('sd:/apps/menu240/factory',20312),('new',20313)]:
  b=Path('real.dol').read_bytes() if Path('real.dol').exists() else bytes([v%256])*500000
  Path(p+'.dol').write_bytes(b)
  Path(p+'.sig').write_bytes(manifest(key,b,v,'Update verification'))
 PY
 cc -O2 -Wall -Werror -I. -Isource -I"$root/deps/bearssl-0.6/inc" "$root/tests/update.c" update.c "$root/deps/bearssl-0.6/build/libbearssl.a" -o test
 ./test
+cc -O2 -Wall -Werror -I"$root/source" -I"$root/deps/bearssl-0.6/inc" \
+ "$root/tests/mod_unit.c" "$root/source/mod_patch.c" "$root/source/mod_ui.c" "$root/source/launch.c" \
+ "$root/deps/bearssl-0.6/build/libbearssl.a" -lz -o "$tmp/mod_unit"
+(cd "$tmp"; ./mod_unit)

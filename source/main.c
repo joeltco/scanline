@@ -5,7 +5,7 @@
  * framebuffer: every logical pixel is one YUY2 word (two identical luma samples), so
  * there is no chroma bleed and no interlace flicker on a CRT.
  *
- * Games and System share the same shoulder shortcut.
+ * Games and System toggle with Select.
  */
 #include <gccore.h>
 #include <wiiuse/wpad.h>
@@ -583,8 +583,7 @@ static int read_held(void)
 			if (b & WPAD_BUTTON_RIGHT) k |= K_RIGHT;
 			if (b & (WPAD_BUTTON_A | WPAD_BUTTON_2)) k |= K_A;
 			if (b & (WPAD_BUTTON_B | WPAD_BUTTON_1)) k |= K_B;
-			if (b & WPAD_BUTTON_MINUS) k |= K_TABL;
-			if (b & WPAD_BUTTON_PLUS)  k |= K_TABR;
+			if (b & WPAD_BUTTON_MINUS) k |= K_SELECT;
 			if (b & WPAD_BUTTON_HOME)  k |= K_HOME;
 			if (b & WPAD_CLASSIC_BUTTON_UP)    k |= K_UP;
 			if (b & WPAD_CLASSIC_BUTTON_DOWN)  k |= K_DOWN;
@@ -592,8 +591,9 @@ static int read_held(void)
 			if (b & WPAD_CLASSIC_BUTTON_RIGHT) k |= K_RIGHT;
 			if (b & WPAD_CLASSIC_BUTTON_A)     k |= K_A;
 			if (b & WPAD_CLASSIC_BUTTON_B)     k |= K_B;
-			if (b & (WPAD_CLASSIC_BUTTON_FULL_L | WPAD_CLASSIC_BUTTON_MINUS)) k |= K_TABL;
-			if (b & (WPAD_CLASSIC_BUTTON_FULL_R | WPAD_CLASSIC_BUTTON_PLUS))  k |= K_TABR;
+			if (b & WPAD_CLASSIC_BUTTON_FULL_L) k |= K_TABL;
+			if (b & WPAD_CLASSIC_BUTTON_FULL_R) k |= K_TABR;
+			if (b & WPAD_CLASSIC_BUTTON_MINUS)  k |= K_SELECT;
 			if (b & WPAD_CLASSIC_BUTTON_ZL)    k |= K_ZL;
 			if (b & WPAD_CLASSIC_BUTTON_ZR)    k |= K_ZR;
 			if (b & WPAD_CLASSIC_BUTTON_HOME)  k |= K_HOME;
@@ -614,6 +614,7 @@ static int read_held(void)
 			if (p & PAD_BUTTON_B) k |= K_B;
 			if (p & PAD_TRIGGER_L) k |= K_TABL;
 			if (p & PAD_TRIGGER_R) k |= K_TABR;
+			if (p & PAD_TRIGGER_Z) k |= K_SELECT;
 			if (p & PAD_BUTTON_START) k |= K_HOME;
 		}
 	}
@@ -729,9 +730,16 @@ static bool screensaver(unsigned *idle)
 	return true;
 }
 
+static bool bgm_allowed = false;
+
 #ifndef FORWARDER
-static void wait_for_start(void)
+static void wait_for_start(bool from_menu)
 {
+	/* Strict rule: NO music on the Title Screen (cold boot or Back from root). */
+	rot90 = false;
+	bgm_allowed = false;
+	bgm_stop();
+
 	/* Only a fresh press of a real button leaves the title. See press.h.
 	   Sticks and analog axes are ignored, as are extension bits that do not
 	   belong to the extension the Wii Remote reports. */
@@ -740,8 +748,18 @@ static void wait_for_start(void)
 	memset(wpad, 0, sizeof(wpad));
 	memset(pad, 0, sizeof(pad));
 	memset(usb, 0, sizeof(usb));
+	bool entry_settled = !from_menu;
+	int entry_rel = 0;
+	int entry_held = from_menu ? (read_held() | K_B) : 0;
 	for (unsigned frame = 0; !power_req && !reset_req; frame++) {
-		(void)read_held();
+		int held = read_held();
+		if (!entry_settled) {
+			if ((held & entry_held) == 0) {
+				if (++entry_rel >= RELEASE_FRAMES) entry_settled = true;
+			} else {
+				entry_rel = 0;
+			}
+		}
 		if (screensaver(&idle)) {
 			if (power_req || reset_req) break;
 			/* A held wake button must first qualify as released again. */
@@ -761,7 +779,7 @@ static void wait_for_start(void)
 			on = usbpad_ready(ch);
 			pressed |= press_update(&usb[ch], on, on ? usbpad_buttons(ch) : 0);
 		}
-		if (pressed) {
+		if (entry_settled && pressed) {
 			if (sd_ok && !confirm_image(BUILD_ID)) SYS_Report("Scanline: slot not confirmed\n");
 			audio_play_sfx(SFX_SELECT);
 			/* Close the picture to a slit over eight fields. */
@@ -797,6 +815,11 @@ typedef struct {
 } entry_t;
 
 typedef struct { entry_t *e; int n, cap, sel, top; } list_t;
+#if !defined(FORWARDER) && !defined(GECKO_BOOT)
+/* Override libdvm's 4-page (128 KB) default SD sector cache to 16 pages (512 KB)
+ * so ROM directories, FAT tables, and BGM streams never evict each other. */
+unsigned g_dvmDefaultCachePages = 16;
+#endif
 static list_t lists[T_COUNT];
 static rail_t game_rail;
 static int library = -1, active_folder;
@@ -921,7 +944,9 @@ static void games(int core, int folder, bool restoring)
 			if (previous == core && parent_row >= 0 && parent_row < l->n) l->sel = parent_row;
 		}
 		int first = l->n;
+		bgm_begin_scan();
 		if (scan_roms(core, folder, add_rom)) incomplete = 1;
+		bgm_end_scan();
 		if (l->n > first && core != HOMEBREW && core != PCFPS) offer_art=true;
         if (l->n > first) qsort(l->e+first, l->n-first, sizeof(entry_t), cmp_entry);
 	}
@@ -932,7 +957,6 @@ static void games(int core, int folder, bool restoring)
 }
 
 static bool music = true;
-static bool bgm_allowed = false;
 #define MUTE_FILE "sd:/menu240/mute"
 
 static pin_store_t pin_store;
@@ -1257,6 +1281,53 @@ static void action_bar(int y, const entry_t *item)
 		fill(x+1, y-2, 10, 11, C_GOLD);
 		glyph(x+2, y, rail[index], C_BG, x+1, x+11);
 		text(x+13, y, rail+index+1, C_DIM, -1);
+	} else if (!system) {
+#ifndef FORWARDER
+		const char *sig = rmode == &TVPal264Ds ? "288P" : "240P";
+		const char *pad = active_pad == PAD_USB ? "USB" : active_pad == PAD_GC ? "GC" :
+		                  active_pad == PAD_WII ? "WII" : "--";
+#if !defined(GECKO_BOOT)
+		const char *bk_btn = pad_lay[4] ? "A" : "B";
+#else
+		const char *bk_btn = "B";
+#endif
+		text(X0, y, sig, C_TEXT, -1);
+		fill(50, y+2, 3, 3, C_GOLD);
+		text(56, y, rmode == &TVPal264Ds ? "50HZ" : "60HZ", C_GOLD, -1);
+		fill(92, y-1, 1, 9, C_LINE);
+		text(108 - 4*(int)strlen(pad), y, pad, C_TEXT, -1);
+		fill(124, y-1, 1, 9, C_LINE);
+		int x = 129;
+		fill(x+4, y, 2, 7, C_GOLD);
+		fill(x+6, y+1, 2, 2, C_GOLD);
+		fill(x, y+5, 5, 3, C_GOLD);
+		fill(x+1, y+4, 3, 1, C_GOLD);
+		bool playing = bgm_is_playing();
+		text(x+(playing ? 12 : 10), y, playing ? "ON" : "OFF", C_TEXT, -1);
+		fill(167, y-1, 1, 9, C_LINE);
+		key_hint(173, y, bk_btn, "TITLE", C_GOLD);
+		fill(238, y-1, 1, 9, C_LINE);
+#else
+		const char *signal = rmode == &TVPal264Ds ? "PAL 288P" :
+		                     rmode == &TVEurgb60Hz240Ds ? "PAL 240P" :
+		                     rmode == &TVMpal240Ds ? "PALM 240P" : "NTSC 240P";
+		text(X0, y, signal, C_TEXT, -1);
+		fill(94, y+2, 3, 3, C_GOLD);
+		text(104, y, rmode == &TVPal264Ds ? "50HZ" : "60HZ", C_GOLD, -1);
+		fill(144, y-1, 1, 9, C_LINE);
+		const char *pad = active_pad == PAD_USB ? "USB" : active_pad == PAD_GC ? "GC" :
+		                  active_pad == PAD_WII ? "WII" : "--";
+		text(165-4*(int)strlen(pad), y, pad, C_TEXT, -1);
+		fill(185, y-1, 1, 9, C_LINE);
+		int x = 194;
+		fill(x+4, y, 2, 7, C_GOLD);
+		fill(x+6, y+1, 2, 2, C_GOLD);
+		fill(x, y+5, 5, 3, C_GOLD);
+		fill(x+1, y+4, 3, 1, C_GOLD);
+		bool playing = bgm_is_playing();
+		text(x+(playing ? 13 : 10), y, playing ? "ON" : "OFF", C_TEXT, -1);
+		fill(232, y-1, 1, 9, C_LINE);
+#endif
 	} else {
 		const char *signal = rmode == &TVPal264Ds ? "PAL 288P" :
 		                     rmode == &TVEurgb60Hz240Ds ? "PAL 240P" :
@@ -1265,21 +1336,20 @@ static void action_bar(int y, const entry_t *item)
 		fill(94, y+2, 3, 3, C_GOLD);
 		text(104, y, rmode == &TVPal264Ds ? "50HZ" : "60HZ", C_GOLD, -1);
 		fill(144, y-1, 1, 9, C_LINE);
-		int center = system ? 162 : 165;
 		const char *pad = active_pad == PAD_USB ? "USB" : active_pad == PAD_GC ? "GC" :
 		                  active_pad == PAD_WII ? "WII" : "--";
-		text(center-4*(int)strlen(pad), y, pad, C_TEXT, -1);
-		fill(system ? 178 : 185, y-1, 1, 9, C_LINE);
-		int x = system ? 183 : 194;
+		text(162-4*(int)strlen(pad), y, pad, C_TEXT, -1);
+		fill(178, y-1, 1, 9, C_LINE);
+		int x = 183;
 		fill(x+4, y, 2, 7, C_GOLD);
 		fill(x+6, y+1, 2, 2, C_GOLD);
 		fill(x, y+5, 5, 3, C_GOLD);
 		fill(x+1, y+4, 3, 1, C_GOLD);
 		bool playing = bgm_is_playing();
 		text(x+(playing ? 13 : 10), y, playing ? "ON" : "OFF", C_TEXT, -1);
-		fill(system ? 221 : 232, y-1, 1, 9, C_LINE);
+		fill(221, y-1, 1, 9, C_LINE);
 	}
-	key_hint(X1 - (system ? 76 : 60), y, "L/R", system ? "GAMES" : "SYS", C_GOLD);
+	key_hint(X1 - (system ? 76 : 60), y, "SEL", system ? "GAMES" : "SYS", C_GOLD);
 }
 
 /* Five columns per capital, low bit at the top. Keep punctuation in the UI font. */
@@ -1906,26 +1976,34 @@ static void preview_tate(int slot, int u0, int v0)
 	}
 }
 
+static void narrow_key_hint(int x, int y, const char *key, const char *label, int color)
+{
+	int w = narrow_width(key) + 4;
+	pill(x, y - 2, w, color);
+	narrow_text(x + 2, y, key, C_BG);
+	narrow_text(x + w + 3, y, label, C_TEXT);
+}
+
 static void tate_system_footer(int fy)
 {
 	const char *sig = rmode == &TVPal264Ds ? "288P" : "240P";
-	text(TU0, fy, sig, C_TEXT, -1);
-	fill(49, fy + 2, 3, 3, C_GOLD);
-	text(54, fy, rmode == &TVPal264Ds ? "50HZ" : "60HZ", C_GOLD, -1);
-	fill(87, fy - 1, 1, 9, C_LINE);
+	narrow_text(TU0, fy, sig, C_TEXT);
+	fill(41, fy + 2, 3, 3, C_GOLD);
+	narrow_text(46, fy, rmode == &TVPal264Ds ? "50HZ" : "60HZ", C_GOLD);
+	fill(72, fy - 1, 1, 9, C_LINE);
 	const char *pad = active_pad == PAD_USB ? "USB" : active_pad == PAD_GC ? "GC" :
 	                  active_pad == PAD_WII ? "WII" : "--";
-	text(101 - 4 * (int)strlen(pad), fy, pad, C_TEXT, -1);
-	fill(115, fy - 1, 1, 9, C_LINE);
-	int x = 118;
+	narrow_center_in(74, 24, fy, pad, C_TEXT);
+	fill(99, fy - 1, 1, 9, C_LINE);
+	int x = 103;
 	fill(x + 4, fy, 2, 7, C_GOLD);
 	fill(x + 6, fy + 1, 2, 2, C_GOLD);
 	fill(x, fy + 5, 5, 3, C_GOLD);
 	fill(x + 1, fy + 4, 3, 1, C_GOLD);
 	bool playing = bgm_is_playing();
-	text(x + (playing ? 10 : 9), fy, playing ? "ON" : "OFF", C_TEXT, -1);
-	fill(152, fy - 1, 1, 9, C_LINE);
-	key_hint(155, fy, "L/R", "TATE", C_GOLD);
+	narrow_text(x + 11, fy, playing ? "ON" : "OFF", C_TEXT);
+	fill(139, fy - 1, 1, 9, C_LINE);
+	key_hint(TU1 - 76, fy, "SEL", "GAMES", C_GOLD);
 }
 
 static void draw_tate(void)
@@ -2074,17 +2152,18 @@ static void draw_tate(void)
 	} else {
 		const char rail[] = "#ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 		int index = item ? rail_bucket(item->name[0]) : 0;
-		int rx = 24;
+		int rx = TU0 + 1;
 		for (int i = 0; i < 27; i++) {
 			char chs[2] = { rail[i], 0 };
-			int ax = rx + 7 * i;
+			int ax = rx + 6 * i;
 			if (i == index) {
-				fill(ax - 2, fy - 2, 9, 11, C_GOLD);
+				fill(ax - 1, fy - 2, 7, 11, C_GOLD);
 				narrow_text(ax, fy, chs, C_BG);
 			} else {
 				narrow_text(ax, fy, chs, C_DIM);
 			}
 		}
+		narrow_key_hint(183, fy, "SEL", "SYS", C_GOLD);
 	}
 	rot90 = false;
 }
@@ -2450,7 +2529,7 @@ static void wiilink_before_sd_io(void)
 
 static void wiilink_after_sd_io(void)
 {
-	if (bgm_allowed && sd_ok && music) bgm_start();
+	if (menu_bgm_should_play(0, bgm_allowed, sd_ok, music)) bgm_start();
 }
 #endif
 
@@ -2484,10 +2563,11 @@ static void wiilink_service(void)
 		snprintf(message, sizeof(message), "WIILINK RELOAD FAILED");
 		message_timer = 240;
 	} else if (act == WL_ACT_REBOOT) {
+		bool to_menu = !strcasecmp(act_path, "menu");
 		save_state(false);
-		splash("WIILINK REBOOT", NULL);
+		splash(to_menu ? "WII MENU" : "WIILINK REBOOT", NULL);
 		shutdown_io();
-		SYS_ResetSystem(SYS_HOTRESET, 0, 0);
+		SYS_ResetSystem(to_menu ? SYS_RETURNTOMENU : SYS_RESTART, 0, 0);
 	} else if (act == WL_ACT_LAUNCH) {
 		command_t cmd = {0};
 		size_t plen = strlen(act_path);
@@ -2775,7 +2855,10 @@ static bool cycle_system_item(entry_t *e, int dir)
 	if (e->action == A_MUSIC) {
 		music = !music;
 		if (music) {
-			if (sd_ok) { remove(MUTE_FILE); bgm_start(); }
+			if (sd_ok) {
+				remove(MUTE_FILE);
+				if (menu_bgm_should_play(0, bgm_allowed, sd_ok, music)) bgm_start();
+			}
 		} else {
 			bgm_stop();
 			FILE *f = sd_ok ? fopen(MUTE_FILE, "wb") : NULL;
@@ -2894,6 +2977,7 @@ static int engine_ensure_support(void)
 }
 #include "engine_ui.h"
 #endif
+#include "mod_wii.h"
 static void do_action(entry_t *e)
 {
 #if !defined(FORWARDER) && !defined(GECKO_BOOT)
@@ -3130,12 +3214,19 @@ int main(int argc, char **argv)
 	show_title = !resume;
 #endif
 	if (show_title) {
-		wait_for_start();
+		bgm_allowed = false;
+		bgm_stop();
+		SYS_Report("menu240: title enter bgm=%d\n", bgm_is_playing());
+		wait_for_start(false);
 		if (!resume && sd_ok && !power_req && !reset_req) tab = T_GAMES;
 	}
 #endif
 	bgm_allowed = true;
-	if (sd_ok && music && !power_req && !reset_req) bgm_start();
+	if (menu_bgm_should_play(0, bgm_allowed, sd_ok, music) && !power_req && !reset_req) bgm_start();
+	SYS_Report("menu240: title exit bgm=%d\n", bgm_is_playing());
+	held_prev = title_held;
+	repeat_ctr = 0;
+	wake_release = RELEASE_FRAMES;
 
 	unsigned idle = 0;
 	for (;;) {
@@ -3168,6 +3259,12 @@ int main(int argc, char **argv)
 			continue;
 		}
 		int k = read_keys(held);
+#if !defined(FORWARDER) && !defined(GECKO_BOOT)
+		static bool popup_btn_prev = false;
+		bool popup_btn_now = game_popup_manual_btn_held();
+		bool popup_btn_down = !wake_release && popup_btn_now && !popup_btn_prev;
+		popup_btn_prev = popup_btn_now;
+#endif
 		static int last_usb = 0;
 		int nusb = usbpad_count();
 		if (nusb != last_usb) {
@@ -3176,8 +3273,18 @@ int main(int argc, char **argv)
 			last_usb = nusb;
 		}
 		list_t *l = &lists[tab];
+#if !defined(FORWARDER) && !defined(GECKO_BOOT)
+		bool on_game = (tab == T_GAMES && library >= 0 && library < CORES &&
+		                l->n && l->e[l->sel].action == A_GAME);
+		bool manual_popup = on_game && popup_btn_down;
+		if (manual_popup) {
+			/* Wiimote 1 also maps to K_B (or K_A when menu A/B swap is enabled).
+			   Suppress menu navigation/actions on this frame so manual popup opens cleanly. */
+			k = 0;
+		}
+#endif
 		/* Confirm the highlighted row even if repeat fires on the same frame. */
-		if (k & (K_A | K_B | K_TABL | K_TABR)) k &= ~(K_UP | K_DOWN | K_LEFT | K_RIGHT);
+		if (k & (K_A | K_B | K_SELECT)) k &= ~(K_UP | K_DOWN | K_LEFT | K_RIGHT);
 		if (k & (K_UP | K_DOWN)) k &= ~(K_LEFT | K_RIGHT);
 		int prev_sel = l->sel, prev_tab = tab;
 		if (tab == T_GAMES && library >= 0 && l->n && (k & K_JUMP)) {
@@ -3219,8 +3326,45 @@ int main(int argc, char **argv)
 		}
 		/* HOME never exits Scanline; Homebrew Channel and Wii Menu are PIN-gated inside System. */
 		if (tab == prev_tab) {
+#if !defined(FORWARDER) && !defined(GECKO_BOOT)
+			if (manual_popup) {
+				audio_play_sfx(SFX_SELECT);
+				run_game_action_popup(&l->e[l->sel]);
+				popup_btn_prev = game_popup_manual_btn_held();
+			} else
+#endif
 			if ((k & K_B) && tab == T_GAMES && library >= 0) games(active_folder ? library : library == ARCADE_TATE ? ARCADE : -1, 0, false);
-			else if ((k & K_A) && l->n) do_action(&l->e[l->sel]);
+#ifndef FORWARDER
+			else if (menu_root_back_to_title(tab, library, active_folder, k)) {
+				audio_play_sfx(SFX_CANCEL);
+				bgm_allowed = false;
+				bgm_stop();
+				SYS_Report("menu240: title enter bgm=%d\n", bgm_is_playing());
+				wait_for_start(true);
+				if (power_req || reset_req) continue;
+				bgm_allowed = true;
+				if (menu_bgm_should_play(0, bgm_allowed, sd_ok, music)) bgm_start();
+				SYS_Report("menu240: title exit bgm=%d\n", bgm_is_playing());
+				held_prev = title_held;
+				repeat_ctr = 0;
+				wake_release = RELEASE_FRAMES;
+				idle = 0;
+#if !defined(GECKO_BOOT)
+				popup_btn_prev = game_popup_manual_btn_held();
+#endif
+				continue;
+			}
+#endif
+			else if ((k & K_A) && l->n) {
+#if !defined(FORWARDER) && !defined(GECKO_BOOT)
+				if (tab == T_GAMES && library >= 0 && library < CORES &&
+				    l->e[l->sel].action == A_GAME &&
+				    maybe_open_game_action_popup_on_a(&l->e[l->sel])) {
+					popup_btn_prev = game_popup_manual_btn_held();
+				} else
+#endif
+				do_action(&l->e[l->sel]);
+			}
 		}
 		if (incomplete) {
 			strcpy(message, "CHECK ROM FOLDER - SCAN INCOMPLETE");

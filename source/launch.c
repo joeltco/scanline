@@ -303,6 +303,57 @@ void rom_display_name(char *out, size_t size, const char *path)
 	if (alias) *alias = 0;
 }
 
+static int is_tag_delim(unsigned char c)
+{
+	return c == 0 || c == ')' || c == ']' || c == ' ' || c == ',' ||
+	       c == '-' || c == '_' || c == '.' || c == ':' || c == '+' || c == '/';
+}
+
+/* Hide loose pre-patched [hack]/(Hack)/[Romhack]/[h1] ROM clutter from the main
+   library without hash-locking official or user-dumped titles. Official titles
+   containing the word "hack" outside tags and [T+...] translations stay visible. */
+int rom_is_hack_filename(const char *name)
+{
+	if (!name || !*name) return 0;
+	const char *slash = strrchr(name, '/');
+	const char *p = slash ? slash + 1 : name;
+	while (*p) {
+		if (*p == '(' || *p == '[') {
+			char open = *p;
+			char close = (open == '(') ? ')' : ']';
+			const char *q = p + 1;
+			while (*q == ' ' || *q == '\t') q++;
+			const char *end = strchr(q, close);
+			if (!end) break;
+			size_t len = (size_t)(end - q);
+			if (len >= 4 && !strncasecmp(q, "hack", 4)) {
+				unsigned char next = (len > 4) ? (unsigned char)q[4] : 0;
+				if (is_tag_delim(next) || isdigit(next)) return 1;
+			}
+			if (len >= 7 && !strncasecmp(q, "romhack", 7)) {
+				unsigned char next = (len > 7) ? (unsigned char)q[7] : 0;
+				if (is_tag_delim(next) || isdigit(next)) return 1;
+			}
+			if (len >= 8 && (!strncasecmp(q, "rom hack", 8) || !strncasecmp(q, "rom-hack", 8))) {
+				unsigned char next = (len > 8) ? (unsigned char)q[8] : 0;
+				if (is_tag_delim(next) || isdigit(next)) return 1;
+			}
+			/* GoodTools hack codes inside square brackets: [h1], [h2C], [hM04], [hFFE], [hI], [hIR] */
+			if (open == '[' && len >= 2 && (q[0] == 'h' || q[0] == 'H')) {
+				if (isdigit((unsigned char)q[1])) return 1;
+				if (len >= 3 && (q[1] == 'm' || q[1] == 'M') && isdigit((unsigned char)q[2])) return 1;
+				if (len == 4 && !strncasecmp(q, "hffe", 4)) return 1;
+				if ((len == 2 && !strncasecmp(q, "hi", 2)) ||
+				    (len == 3 && !strncasecmp(q, "hir", 3))) return 1;
+			}
+			p = end + 1;
+			continue;
+		}
+		p++;
+	}
+	return 0;
+}
+
 static int present(const char *path);
 
 static int walk(enum core core, char *path, int depth, rom_visitor visit)
@@ -327,6 +378,7 @@ static int walk(enum core core, char *path, int depth, rom_visitor visit)
 		if (!de) { if (errno) status = -1; break; }
 		const char *name = de->d_name;
 		if (*name == '.' || !strncasecmp(name, "[BIOS]", 6)) continue;
+		if (rom_is_hack_filename(name)) continue;
 		if (core >= PCE && core <= A5200 && strstr(name, "(Program)")) continue;
 		if (core == GAMEGEAR && !strcasecmp(name, "X-Terminator (Europe) (v2.1) (Program) (Unl).zip")) continue;
 		if ((core == NGP || core == NGPC) && !strcasecmp(name, "PP-AA01 - Pusher - Program - Hontai Controller Gawa (Japan).zip")) continue;
@@ -337,6 +389,9 @@ static int walk(enum core core, char *path, int depth, rom_visitor visit)
 		path[base] = '/';
 		strcpy(path + base + 1, name);
 		int dir = 0;
+#ifdef _DIRENT_HAVE_D_STAT
+		dir = S_ISDIR(de->d_stat.st_mode);
+#else
 #ifdef DT_DIR
 		dir = de->d_type == DT_DIR;
 		if (de->d_type == DT_UNKNOWN)
@@ -346,6 +401,7 @@ static int walk(enum core core, char *path, int depth, rom_visitor visit)
 			if (stat(path, &st)) { status = -1; continue; }
 			dir = S_ISDIR(st.st_mode);
 		}
+#endif
 		if (dir) {
 			/* Keep physical NES paths for saves and exact copies, but merge
 			   the regional and revision directories into one alphabetical list. */
@@ -354,7 +410,13 @@ static int walk(enum core core, char *path, int depth, rom_visitor visit)
 			    strcasecmp(name, "Revisions")) continue;
 			if (core == GENESIS || core == FDS) continue;
 			if (walk(core, path, depth+1, visit)) status = -1;
-		} else if (allowed(core, name) && present(path) && !(cues && !strcasecmp(strrchr(name,'.'), ".bin"))) {
+		} else if (allowed(core, name) &&
+#ifdef _DIRENT_HAVE_D_STAT
+		           S_ISREG(de->d_stat.st_mode) && de->d_stat.st_size > 0 &&
+#else
+		           present(path) &&
+#endif
+		           !(cues && !strcasecmp(strrchr(name,'.'), ".bin"))) {
 			if (!visit(path, NULL)) { status = -1; break; }
 		}
 	}
@@ -382,9 +444,13 @@ static int arcade_dropins(enum core core, const char *filter, rom_visitor visit)
 			const char *name=entry->d_name;
 			if (!arcade_zip(name)) continue;
 			char path[ROM_PATH], title[68];
+			if (snprintf(path,sizeof(path),"%s/%s",dir,name)>=sizeof(path)) continue;
+#ifdef _DIRENT_HAVE_D_STAT
+			if (!S_ISREG(entry->d_stat.st_mode) || !entry->d_stat.st_size) continue;
+#else
 			struct stat st;
-			if (snprintf(path,sizeof(path),"%s/%s",dir,name)>=sizeof(path) ||
-			    stat(path,&st) || !S_ISREG(st.st_mode) || !st.st_size) continue;
+			if (stat(path,&st) || !S_ISREG(st.st_mode) || !st.st_size) continue;
+#endif
 			snprintf(title,sizeof(title),"%.*s",(int)strlen(name)-4,name);
 			if (!visit(path,title)) { closedir(d); return -1; }
 		}
@@ -434,14 +500,12 @@ static int scan_arcade(enum core core, const char *filter, rom_visitor visit)
 }
 
 typedef struct { const char *name, *dir; } folder_t;
-static const folder_t translations[] = { {"Translations","Translations"} };
 static const folder_t hardware[] = {
 	{"All Arcade",NULL}, {"Classics","classic"}, {"Capcom CPS-1","cps1"},
 	{"Capcom CPS-2","cps2"}, {"Neo Geo","neogeo"}
 };
 #define FOLDERS(a) {a, sizeof(a)/sizeof(*a)}
 static const struct { const folder_t *items; int count; } categories[CORES] = {
-	[NES] = FOLDERS(translations), [GBC] = FOLDERS(translations), [FDS] = FOLDERS(translations),
 	[ARCADE] = FOLDERS(hardware)
 };
 
@@ -466,9 +530,7 @@ void migrate_game(int *core, int *folder, const char *path)
 	if (*core == GENESIS && below(path, systems[SEGACD].root)) *core = SEGACD;
 	if (*core == NGP && below(path, systems[NGPC].root)) *core = NGPC;
 	if (*core == ARCADE) { *folder = 1; return; }
-	if (*core != NES && *core != FDS && *core != GBC) return;
-	const char *root = systems[*core].root;
-	*folder = below(path, root) && below(path+strlen(root)+1, translations[0].dir);
+	if (*core == NES || *core == FDS || *core == GBC) *folder = 0;
 }
 
 #include "fps_defaults.h"
@@ -838,7 +900,11 @@ static int scan_homebrew(rom_visitor visit)
 		if (snprintf(dir_path, sizeof(dir_path), "%s/%s", systems[HOMEBREW].root, name) >= (int)sizeof(dir_path))
 			continue;
 		struct stat st;
+#ifdef _DIRENT_HAVE_D_STAT
+		if (!S_ISDIR(de->d_stat.st_mode)) continue;
+#else
 		if (stat(dir_path, &st) || !S_ISDIR(st.st_mode)) continue;
+#endif
 		int found = 0;
 		static const char *const bins[] = { "boot.dol", "boot.elf" };
 		for (size_t b = 0; b < 2; b++) {

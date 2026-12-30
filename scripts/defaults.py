@@ -18,11 +18,11 @@ def folders():
                     if not path.endswith('.cfg'):
                         dirs.add(path)
     dirs.update("roms/"+s for s in "a2600 a5200 a7800 gamegear lynx msx msx2 ngp/Color ngp/Mono pce sgx sms wsc".split())
+    dirs.update("patches/"+s for s in "nes fds snes gb gbc gba genesis sms gamegear pce sgx ngp ngpc wsc a2600 a5200 a7800 lynx msx msx2".split())
     dirs.update("roms/arcade/"+prefix+s for prefix in ("","TATE/") for s in ("classic","cps1","cps2","mame"))
     dirs.update("roms/arcade/neogeo fceugx/roms/NES fceugx/roms/FDS snes9xgx/roms vbagx/roms/GB vbagx/roms/GBC/Licensed vbagx/roms/GBA wiisxrx/isos".split())
     dirs.add("genplus/roms/Sega CD")
-    dirs.update("fceugx/roms/NES/"+d for d in ("US","Europe","Japan","Revisions","Translations"))
-    dirs.update(("fceugx/roms/FDS/Translations", "vbagx/roms/GBC/Translations"))
+    dirs.update("fceugx/roms/NES/"+d for d in ("US","Europe","Japan","Revisions"))
     dirs.update("menu240/exact/"+d for d in list(dirs)
                 if d.startswith(("fceugx/", "snes9xgx/", "vbagx/")))
     dirs.update(("roms/gamegear/GGMS-192", "roms/gamegear/GGMS-224",

@@ -32,6 +32,40 @@ static int arcade_check(const char *path,const char *title)
 int main(void)
 {
 	assert(setup_defaults());
+	struct stat st;
+	const char *removed_dirs[] = {
+		"sd:/fceugx/roms/NES/Translations",
+		"sd:/fceugx/roms/FDS/Translations",
+		"sd:/vbagx/roms/GBC/Translations",
+		"sd:/menu240/exact/fceugx/roms/NES/Translations",
+		"sd:/menu240/exact/fceugx/roms/FDS/Translations",
+		"sd:/menu240/exact/vbagx/roms/GBC/Translations",
+	};
+	for (size_t i=0; i<sizeof(removed_dirs)/sizeof(*removed_dirs); i++)
+		assert(stat(removed_dirs[i], &st) != 0);
+	const char *patch_dirs[] = {
+		"sd:/patches/nes", "sd:/patches/fds", "sd:/patches/snes",
+		"sd:/patches/gb", "sd:/patches/gbc", "sd:/patches/gba",
+		"sd:/patches/genesis", "sd:/patches/sms", "sd:/patches/gamegear",
+		"sd:/patches/pce", "sd:/patches/sgx", "sd:/patches/ngp",
+		"sd:/patches/ngpc", "sd:/patches/wsc", "sd:/patches/a2600",
+		"sd:/patches/a5200", "sd:/patches/a7800", "sd:/patches/lynx",
+		"sd:/patches/msx", "sd:/patches/msx2",
+	};
+	for (size_t i=0; i<sizeof(patch_dirs)/sizeof(*patch_dirs); i++)
+		assert(!stat(patch_dirs[i], &st) && S_ISDIR(st.st_mode));
+	assert(!folder_name(NES, 1) && !folder_name(FDS, 1) && !folder_name(GBC, 1));
+	assert(folder_name(ARCADE, 1) != NULL);
+	assert(scan_roms(NES, 1, check) == -1 && scan_roms(FDS, 1, check) == -1 && scan_roms(GBC, 1, check) == -1);
+	int mc = NES, mf = 1;
+	migrate_game(&mc, &mf, "sd:/fceugx/roms/NES/Translations/Legacy.nes");
+	assert(mc == NES && mf == 0);
+	mc = FDS; mf = 1;
+	migrate_game(&mc, &mf, "sd:/fceugx/roms/FDS/Translations/Legacy.fds");
+	assert(mc == FDS && mf == 0);
+	mc = GBC; mf = 1;
+	migrate_game(&mc, &mf, "sd:/vbagx/roms/GBC/Translations/Legacy.gbc");
+	assert(mc == GBC && mf == 0);
 	assert(!scan_roms(PCFPS,0,check) && count==0);
 	put("sd:/menu240/pcfps/options.cfg","personal");
 	put("sd:/menu240/pcfps/saves/test","saved");

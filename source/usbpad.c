@@ -710,12 +710,14 @@ static int map_hid(upad_t *p)
 	if (get_bits(r, rl, p->dp[2])) k |= USBPAD_RIGHT;
 	if (get_bits(r, rl, p->dp[3])) k |= USBPAD_LEFT;
 
-	/* face buttons 1-4 confirm, 5/6 (shoulders) and 7/8 (L2/R2 or select/start) switch tabs */
+	/* face buttons 1-4 confirm, 5/6 (shoulders), 7=select (System), 8=start */
 	for (int b = 0; b < p->nbtn && b < 16; b++) {
 		if (!p->btn[b].size || !get_bits(r, rl, p->btn[b])) continue;
 		if (b <= 3) k |= USBPAD_A;
-		else if (b == 4 || b == 6) k |= USBPAD_TABL;
-		else if (b == 5 || b == 7) k |= USBPAD_TABR;
+		else if (b == 4) k |= USBPAD_TABL;
+		else if (b == 5) k |= USBPAD_TABR;
+		else if (b == 6) k |= USBPAD_SELECT;
+		else if (b == 7) k |= USBPAD_START;
 	}
 	return k;
 }
@@ -738,8 +740,8 @@ static int map_x360(upad_t *p)
 	if (r[2] & 0x02) k |= USBPAD_DOWN;
 	if (r[2] & 0x04) k |= USBPAD_LEFT;
 	if (r[2] & 0x08) k |= USBPAD_RIGHT;
-	if (r[2] & 0x20) k |= USBPAD_TABL;   /* back */
-	if (r[2] & 0x10) k |= USBPAD_TABR;   /* start */
+	if (r[2] & 0x20) k |= USBPAD_SELECT; /* back / select */
+	if (r[2] & 0x10) k |= USBPAD_START;  /* start */
 	if (r[3] & 0x01) k |= USBPAD_TABL;   /* LB */
 	if (r[3] & 0x02) k |= USBPAD_TABR;   /* RB */
 	if (r[3] & 0x04) k |= USBPAD_HOME;   /* guide */
@@ -765,8 +767,8 @@ static int map_ds3(upad_t *p)
 	if (r[2] & 0x20) k |= USBPAD_RIGHT;
 	if (r[2] & 0x40) k |= USBPAD_DOWN;
 	if (r[2] & 0x80) k |= USBPAD_LEFT;
-	if (r[2] & 0x01) k |= USBPAD_TABL;   /* select */
-	if (r[2] & 0x08) k |= USBPAD_TABR;   /* start */
+	if (r[2] & 0x01) k |= USBPAD_SELECT; /* select */
+	if (r[2] & 0x08) k |= USBPAD_START;  /* start */
 	if (r[3] & 0x04) k |= USBPAD_TABL;   /* L1 */
 	if (r[3] & 0x08) k |= USBPAD_TABR;   /* R1 */
 	if (r[3] & 0x40) k |= USBPAD_A;      /* cross */
@@ -784,8 +786,8 @@ static int map_xbone(upad_t *p)
 	if (r[5] & 0x02) k |= USBPAD_DOWN;
 	if (r[5] & 0x04) k |= USBPAD_LEFT;
 	if (r[5] & 0x08) k |= USBPAD_RIGHT;
-	if (r[4] & 0x08) k |= USBPAD_TABL;   /* view / back */
-	if (r[4] & 0x04) k |= USBPAD_TABR;   /* menu / start */
+	if (r[4] & 0x08) k |= USBPAD_SELECT; /* view / back */
+	if (r[4] & 0x04) k |= USBPAD_START;  /* menu / start */
 	if (r[5] & 0x10) k |= USBPAD_TABL;   /* LB */
 	if (r[5] & 0x20) k |= USBPAD_TABR;   /* RB */
 	if (r[4] & 0x10) k |= USBPAD_A;      /* A */
@@ -817,6 +819,28 @@ int usbpad_slot_keys(int slot)
 	case KIND_XBONE: return map_xbone(p);
 	}
 	return 0;
+}
+
+int usbpad_extra(void)
+{
+	int extra = 0;
+	for (int i = 0; i < MAXPADS; i++) {
+		if (!usbpad_ready(i)) continue;
+		const upad_t *p = &pads[i];
+		const u8 *r = p->report;
+		int n = p->report_len;
+		if (p->kind == KIND_X360 && n >= 4 && r[0] == 0x00) {
+			if (r[3] & 0x40) extra |= USBPAD_X;
+			if (r[3] & 0x80) extra |= USBPAD_Y;
+		} else if (p->kind == KIND_XBONE && n >= 6 && r[0] == 0x20) {
+			if (r[4] & 0x40) extra |= USBPAD_X;
+			if (r[4] & 0x80) extra |= USBPAD_Y;
+		} else if (p->kind == KIND_DS3 && n >= 5 && r[0] == 0x01) {
+			if (r[3] & 0x80) extra |= USBPAD_X; /* square */
+			if (r[3] & 0x10) extra |= USBPAD_Y; /* triangle */
+		}
+	}
+	return extra;
 }
 
 /* The title accepts even buttons that have no menu action, such as X/Y,

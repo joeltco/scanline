@@ -22,6 +22,8 @@ int main(void) {
 	{ u8 r[] = {0x80,0x80,0x01}; CHECK("A button1 -> A", run(&p, r, 3), USBPAD_A); }
 	{ u8 r[] = {0x80,0x80,0x10}; CHECK("A button5 -> tab L", run(&p, r, 3), USBPAD_TABL); }
 	{ u8 r[] = {0x80,0x80,0x20}; CHECK("A button6 -> tab R", run(&p, r, 3), USBPAD_TABR); }
+	{ u8 r[] = {0x80,0x80,0x40}; CHECK("A button7 -> select", run(&p, r, 3), USBPAD_SELECT); }
+	{ u8 r[] = {0x80,0x80,0x80}; CHECK("A button8 -> start", run(&p, r, 3), USBPAD_START); }
 
 	/* B: report id 1, 12 buttons, 4-bit hat 0..7 with null, padding, signed 16-bit axes */
 	static const u8 dB[] = {

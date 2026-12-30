@@ -1,26 +1,40 @@
 #include "bgm.h"
 #include <gccore.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <limits.h>
 
 /* Low-latency 32 kHz stereo AI DMA mixer (256 frames = 8 ms per block) with a
- * 16384-frame (512 ms) BGM ring buffer. Only the main thread ever touches FAT. */
+ * dynamically allocated 262144-frame (1 MB, 8.19 s) BGM ring buffer (plus a
+ * 16384-frame static fallback). Only the main thread ever touches FAT, and
+ * bgm_begin_scan()/bgm_end_scan() suppress SD refills during ROM scanning while
+ * keeping BGM playing seamlessly from RAM. */
 enum {
-	DMA_FRAMES    = 256,
-	DMA_BYTES     = DMA_FRAMES * 4,
-	RING_FRAMES   = 16384,
-	RING_MASK     = RING_FRAMES - 1,
-	REFILL_FRAMES = 4096
+	DMA_FRAMES              = 256,
+	DMA_BYTES               = DMA_FRAMES * 4,
+	BIG_RING_FRAMES         = 262144, /* 1 MB = 8.192 s @ 32 kHz stereo */
+	BIG_REFILL_FRAMES       = 16384,  /* 64 KB = 0.512 s per SD read */
+	BIG_SCAN_LOW_WATER      = 32768,  /* 1.024 s safety floor during scan */
+	FALLBACK_RING_FRAMES    = 16384,  /* 64 KB = 0.512 s fallback */
+	FALLBACK_REFILL_FRAMES  = 4096,   /* 16 KB = 0.128 s */
+	FALLBACK_SCAN_LOW_WATER = 4096
 };
 
 static u32 dma_buf[2][DMA_FRAMES] ATTRIBUTE_ALIGN(32);
-static u32 bgm_ring[RING_FRAMES];
+static u32 bgm_ring_fallback[FALLBACK_RING_FRAMES];
+static u32 *bgm_ring_alloc;
+static u32 *bgm_ring = bgm_ring_fallback;
+static u32 ring_frames = FALLBACK_RING_FRAMES;
+static u32 ring_mask = FALLBACK_RING_FRAMES - 1;
+static u32 refill_frames = FALLBACK_REFILL_FRAMES;
+static u32 scan_low_water = FALLBACK_SCAN_LOW_WATER;
 static FILE *stream;
 static long start;
 static u32 length, remaining;
 static volatile u32 ring_r, ring_w;
 static volatile int bgm_playing, audio_up, dma_idx, silent_blocks;
+static int bgm_scan_mode;
 
 static u32 le32(const u8 *p)
 {
@@ -59,8 +73,8 @@ static bool parse_wave(void)
 
 static bool refill_chunk(void)
 {
-	u32 *buf = &bgm_ring[ring_w & RING_MASK];
-	const unsigned bytes = REFILL_FRAMES * 4;
+	u32 *buf = &bgm_ring[ring_w & ring_mask];
+	const unsigned bytes = refill_frames * 4;
 	for (unsigned used=0; used<bytes; ) {
 		if (!remaining) {
 			if (fseek(stream, start, SEEK_SET)) return false;
@@ -72,9 +86,9 @@ static bool refill_chunk(void)
 		remaining -= n;
 	}
 	/* WAV is L,R little endian. The Wii AI takes R,L big endian. */
-	for (unsigned i=0; i<REFILL_FRAMES; i++) buf[i] = __builtin_bswap32(buf[i]);
+	for (unsigned i=0; i<refill_frames; i++) buf[i] = __builtin_bswap32(buf[i]);
 	__asm__ volatile("" ::: "memory");
-	ring_w += REFILL_FRAMES;
+	ring_w += refill_frames;
 	return true;
 }
 
@@ -86,7 +100,7 @@ static void dma_started(void)
 
 	const u32 *bgm_src = NULL;
 	if (bgm_playing && (ring_w - ring_r) >= DMA_FRAMES) {
-		bgm_src = &bgm_ring[ring_r & RING_MASK];
+		bgm_src = &bgm_ring[ring_r & ring_mask];
 		ring_r += DMA_FRAMES;
 	}
 	int was_active = sfx_active();
@@ -133,8 +147,17 @@ void bgm_stop(void)
 {
 	u32 level = IRQ_Disable();
 	bgm_playing = 0;
+	bgm_scan_mode = 0;
 	ring_r = ring_w = 0;
+	u32 *old_ring = bgm_ring_alloc;
+	bgm_ring_alloc = NULL;
+	bgm_ring = bgm_ring_fallback;
+	ring_frames = FALLBACK_RING_FRAMES;
+	ring_mask = FALLBACK_RING_FRAMES - 1;
+	refill_frames = FALLBACK_REFILL_FRAMES;
+	scan_low_water = FALLBACK_SCAN_LOW_WATER;
 	IRQ_Restore(level);
+	free(old_ring);
 	if (stream) {
 		fclose(stream);
 		stream = NULL;
@@ -169,14 +192,48 @@ void bgm_start(void)
 	if (stream) return;
 	stream = fopen("sd:/menu240/bgm.wav", "rb");
 	if (!stream) return;
+	setvbuf(stream, NULL, _IONBF, 0);
+	bgm_ring_alloc = (u32 *)malloc((size_t)BIG_RING_FRAMES * sizeof(u32));
+	if (bgm_ring_alloc) {
+		bgm_ring = bgm_ring_alloc;
+		ring_frames = BIG_RING_FRAMES;
+		ring_mask = BIG_RING_FRAMES - 1;
+		refill_frames = BIG_REFILL_FRAMES;
+		scan_low_water = BIG_SCAN_LOW_WATER;
+	} else {
+		bgm_ring = bgm_ring_fallback;
+		ring_frames = FALLBACK_RING_FRAMES;
+		ring_mask = FALLBACK_RING_FRAMES - 1;
+		refill_frames = FALLBACK_REFILL_FRAMES;
+		scan_low_water = FALLBACK_SCAN_LOW_WATER;
+	}
 	ring_r = ring_w = 0;
+	bgm_scan_mode = 0;
 	if (!parse_wave() || !refill_chunk() || !refill_chunk()) {
-		fclose(stream);
-		stream = NULL;
+		bgm_stop();
 		return;
 	}
 	audio_init();
+	__asm__ volatile("" ::: "memory");
 	bgm_playing = 1;
+}
+
+void bgm_begin_scan(void)
+{
+	if (!stream || !bgm_playing) return;
+	u32 target = ring_frames / 2;
+	while ((ring_w - ring_r) < target && (ring_frames - (ring_w - ring_r)) >= refill_frames) {
+		if (!refill_chunk()) {
+			bgm_stop();
+			return;
+		}
+	}
+	bgm_scan_mode = 1;
+}
+
+void bgm_end_scan(void)
+{
+	bgm_scan_mode = 0;
 }
 
 int bgm_is_playing(void)
@@ -187,6 +244,8 @@ int bgm_is_playing(void)
 void bgm_poll(void)
 {
 	if (!stream || !bgm_playing) return;
-	if ((RING_FRAMES - (ring_w - ring_r)) < REFILL_FRAMES) return;
+	u32 buffered = ring_w - ring_r;
+	if (bgm_scan_mode && buffered >= scan_low_water) return;
+	if ((ring_frames - buffered) < refill_frames) return;
 	if (!refill_chunk()) bgm_stop();
 }

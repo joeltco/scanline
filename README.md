@@ -1,8 +1,8 @@
-# Scanline 2.3.11 for Wii
+# Scanline 2.3.12 for Wii
 
 ## Quick start
 
-**Download only Scanline-2.3.11-SD.zip** from the release's Assets list.
+**Download only Scanline-2.3.12-SD.zip** from the release's Assets list.
 Skip GitHub's Source code (zip/tar.gz), the green Code button, the source
 ZIP and individual update files. The SD ZIP has everything for the menu.
 
@@ -34,7 +34,9 @@ The menu works offline. No settings file or channel installation is needed.
 3. Safely eject the card. With the Wii off, insert it and turn on the Wii.
    Open the Homebrew Channel, select **Scanline**, then choose **Load**.
    At PRESS ANY BUTTON, tap A. Use the D-pad to move, A to open, B to
-   return and + or - to switch between Games and System.
+   return (or return to the silent Title Screen from the root menu), and
+   Select (Wiimote/Classic Minus, GameCube Z, or USB Select/Back) to
+   switch between Games and System.
 
 ## WiiWare 240p
 
@@ -46,7 +48,7 @@ Games > WiiWare 240p supports these US base channels only.
 
 Each needs the matching revision installed on this Wii with its ticket
 and working IOS251 with Xbox fakemote. Scanline's clean-room GPLv2
-helper is bundled right in `Scanline-2.3.11-SD.zip` at
+helper is bundled right in `Scanline-2.3.12-SD.zip` at
 `sd:/apps/menu240/gecko-boot.dol` (SHA-256:
 `538a5bb5a09d250527a1cfa032c59568f6558448e2f523d793be53504e060210`) so
 WiiWare 240p GCT launching works out of the box. No games, NAND or IOS
@@ -77,7 +79,7 @@ download and verify Wii emulator engines over strict BearSSL TLS 1.2:
 - **17 custom Scanline builds** (including clean-room MIT/BSD Build-FPS
   builds **EDuke32**, **NBlood**, and **VoidSW** with zero RetroArch code
   and zero `nblood.pk3`) download from public GitHub release assets
-  (`https://github.com/joeltco/scanline/releases/download/v2.3.11/<sha256>.dol`)
+  (`https://github.com/joeltco/scanline/releases/download/v2.3.12/<sha256>.dol`)
   with exact SHA-256 pinning and Scanline's custom pause/return controls.
 - **Upstream RetroArch cores** (Arcade FBA/CPS1/CPS2/NeoGeo/MAME2003+, TATE
   Arcade, MSX/MSX2, SMS/Game Gear, and Atari 2600) download directly at
@@ -226,7 +228,7 @@ Never delete an existing forwarder. Removing the SD alone cannot undo this.
 
 - Missing icon or app? Check the SD card is selected in Homebrew Channel.
   Look for apps/menu240/boot.dol directly on the card. Move the inner
-  menu240 folder out of any Scanline-2.3.11-SD or apps/apps wrapper.
+  menu240 folder out of any Scanline-2.3.12-SD or apps/apps wrapper.
   A ZIP left unopened on the card cannot launch.
 - Menu fails to load? Keep boot.dol, factory.dol and factory.sig together
   from one release. Restore the matching set from backup if needed.

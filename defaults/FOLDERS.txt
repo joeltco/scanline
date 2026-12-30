@@ -5,21 +5,47 @@ Use the named folders directly. Do not put games in menu240.
 
 Console                    Folder and example formats
 NES                        fceugx/roms/NES                 .nes .zip
-                           US, Europe, Japan, Revisions, Translations
+                           US, Europe, Japan, Revisions
 Famicom Disk System        fceugx/roms/FDS                 .fds .zip
-                           or its Translations folder
-SNES                       snes9xgx/roms                   .sfc .smc
+SNES                       snes9xgx/roms                   .sfc .smc .zip
 Game Boy                   vbagx/roms/GB                   .gb .sgb
 Game Boy Color             vbagx/roms/GBC/Licensed         .gbc
-                           vbagx/roms/GBC/Translations
 Game Boy Advance           vbagx/roms/GBA                  .gba
-Genesis                    genplus/roms                    .md .gen
+Genesis                    genplus/roms                    .md .gen .bin .smd .zip
 Sega CD                    genplus/roms/Sega CD            .cue .iso
 PlayStation                wiisxrx/isos                    .cue .chd .pbp
 Keep disc tracks with their CUE, one folder per disc. Keep Genesis
 and FDS games directly in their designated folders. Existing single
 legacy NES and FDS packs stay in place on upgrade. menu240/exact/
 mirrors GX paths only for optional duplicate-name launch overrides.
+Keep official base ROMs in their console folders; loose [hack] or
+(Hack) pre-patched files are hidden from the main list by default.
+
+ROM Patches (Mods)         patches/<system>/               .ips .bps
+Supply your own translation or mod .ips/.bps patches (<= 4 MB; zero
+bundled patches). There are no separate Translations ROM folders; put
+translation patches in patches/<system>/ (such as patches/nes,
+patches/fds or patches/gbc), then select the official base game with
+[A] (when matching patches exist) or [1]/[X] manually and open MODS
+to soft-patch in memory / isolated cache (menu240/modcache/) without
+altering official ROMs.
+Supported system folders:  patches/nes, patches/fds, patches/snes,
+                           patches/gb, patches/gbc, patches/gba,
+                           patches/genesis, patches/sms,
+                           patches/gamegear, patches/pce, patches/sgx,
+                           patches/ngp, patches/ngpc, patches/wsc,
+                           patches/a2600, patches/a5200, patches/a7800,
+                           patches/lynx, patches/msx, patches/msx2
+Two clean per-game naming conventions are auto-matched to each title:
+  1) Per-game subfolder:   patches/nes/Super Mario Bros/2P Co-op.ips
+                           patches/snes/Super Mario World/Co-op.bps
+                           patches/genesis/Sonic The Hedgehog 2/Co-op.ips
+  2) Prefix with brackets: patches/nes/Super Mario Bros [2P Co-op].bps
+                           patches/snes/Super Mario World [Co-op].ips
+                           patches/genesis/Sonic The Hedgehog 2 [Co-op].bps
+Any other .ips/.bps in patches/<system>/ is reachable via BROWSE ALL.
+SNES copier headers (512 bytes) and Genesis SMD headers/interleaving
+are normalized automatically before soft-patching.
 
 Under roms/                Folder and example formats
 Game Gear                  gamegear (.gg, .sms, .zip), GGMS-192 and

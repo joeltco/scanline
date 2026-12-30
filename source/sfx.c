@@ -252,7 +252,7 @@ sfx_id_t sfx_nav_sound(int keys, int prev_sel, int new_sel,
                        int can_back, int has_item)
 {
 	if (prev_tab != new_tab) return SFX_SCROLL;
-	if (!(keys & (SFX_K_TABL | SFX_K_TABR))) {
+	if (!(keys & SFX_K_SELECT)) {
 		if ((keys & SFX_K_B) && can_back) return SFX_CANCEL;
 		if ((keys & SFX_K_A) && has_item) return SFX_SELECT;
 	}

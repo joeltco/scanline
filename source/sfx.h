@@ -25,9 +25,10 @@ enum {
 	SFX_K_RIGHT = 8,
 	SFX_K_A     = 16,
 	SFX_K_B     = 32,
-	SFX_K_TABL  = 64,
-	SFX_K_TABR  = 128,
-	SFX_K_HOME  = 256
+	SFX_K_TABL   = 64,
+	SFX_K_TABR   = 128,
+	SFX_K_HOME   = 256,
+	SFX_K_SELECT = 32768
 };
 
 /* Synthesize all 16-bit mono PCM UI sound buffers into BSS (idempotent). */

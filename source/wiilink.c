@@ -494,6 +494,7 @@ enum {
 	WL_IDLE_TIMEOUT_MS = 30000,
 	WL_CONN_TIMEOUT_MS = 30000,
 	WL_RETRY_MS        = 5000,
+	WL_RETRY_MAX_MS    = 60000,
 	WL_REBIND_MS       = 2000,
 	WL_HEALTH_MS       = 10000,
 	WL_BEACON_MS       = 10000,
@@ -526,6 +527,9 @@ static uint64_t wl_last_rebind_ms = 0;
 static uint64_t wl_last_health_ms = 0;
 static int wl_rebind_fails = 0;
 static uint32_t wl_rebind_count = 0;
+static unsigned wl_retry_attempts = 0;
+static uint32_t wl_watchdog_reconnects = 0;
+static bool wl_was_offline = false;
 #ifdef HW_RVL
 static uint32_t wl_ip_u32 = 0;
 static uint64_t wl_conn_start_ms = 0;
@@ -542,6 +546,7 @@ static uint16_t wl_cfg_tcp_port = WIILINK_TCP_PORT;
 #define wl_auth_timeout_ms ((uint64_t)WL_AUTH_TIMEOUT_MS)
 #define wl_idle_timeout_ms ((uint64_t)WL_IDLE_TIMEOUT_MS)
 #define wl_retry_ms        ((uint64_t)WL_RETRY_MS)
+#define wl_retry_max_ms    ((uint64_t)WL_RETRY_MAX_MS)
 #define wl_rebind_ms       ((uint64_t)WL_REBIND_MS)
 #define wl_health_ms       ((uint64_t)WL_HEALTH_MS)
 #else
@@ -553,11 +558,28 @@ static uint16_t wl_bound_tcp_port = 0;
 static uint64_t wl_auth_timeout_ms = WL_AUTH_TIMEOUT_MS;
 static uint64_t wl_idle_timeout_ms = WL_IDLE_TIMEOUT_MS;
 static uint64_t wl_retry_ms = WL_RETRY_MS;
+static uint64_t wl_retry_max_ms = WL_RETRY_MAX_MS;
 static uint64_t wl_rebind_ms = WL_REBIND_MS;
 static uint64_t wl_health_ms = WL_HEALTH_MS;
 static short wl_inject_tcp_revents = 0;
 static int wl_inject_poll_err = 0;
+static bool wl_host_link_down = false;
 #endif
+
+uint64_t wiilink_reconnect_backoff_ms(unsigned attempts, uint64_t base_ms, uint64_t max_ms)
+{
+	if (base_ms == 0) base_ms = WL_RETRY_MS;
+	if (max_ms < base_ms) max_ms = base_ms;
+	uint64_t delay = base_ms;
+	for (unsigned i = 0; i < attempts && delay < max_ms; i++) {
+		if (delay > max_ms / 2u) {
+			delay = max_ms;
+			break;
+		}
+		delay *= 2u;
+	}
+	return delay > max_ms ? max_ms : delay;
+}
 
 /* Active client session state */
 static bool cli_authed = false;
@@ -964,10 +986,10 @@ static void cmd_info(void)
 	char out[1024];
 	snprintf(out, sizeof(out),
 	         "{\"ip\":\"%s\",\"port\":%u,\"ios\":%d,\"version\":\"%s\",\"mode\":\"%s\","
-	         "\"uptime_sec\":%" PRIu64 ",\"wifi\":\"online\",\"sd_ok\":%s,"
+	         "\"uptime_sec\":%" PRIu64 ",\"wifi\":\"online\",\"reconnects\":%" PRIu32 ",\"sd_ok\":%s,"
 	         "\"sd_total\":%" PRIu64 ",\"sd_free\":%" PRIu64 ","
 	         "\"ntp_tx\":%d,\"ntp_rx\":%d,\"clock\":\"%s\",\"rtc\":\"%s\",\"synced\":%s,\"tab\":\"%s\",\"library\":\"%s\",\"selection\":\"%s\"}",
-	         wl_ip_buf, port, wl_ios_version(), vesc, mesc, uptime,
+	         wl_ip_buf, port, wl_ios_version(), vesc, mesc, uptime, wl_watchdog_reconnects,
 	         (cur_env && cur_env->sd_ok) ? "true" : "false",
 	         sd_total, sd_free, sntp_sent, sntp_received, display, raw, synced_ms ? "true" : "false", tesc, lesc, sesc);
 	tx_send_ok(out);
@@ -1231,11 +1253,24 @@ static void cmd_reload(void)
 	tx_send_ok("{\"reloading\":true}");
 }
 
-static void cmd_reboot(void)
+static void cmd_reboot(const char *arg)
 {
+	const char *mode = "restart";
+	if (arg && *arg) {
+		if (!strcasecmp(arg, "MENU") || !strcasecmp(arg, "SYSMENU")) {
+			mode = "menu";
+		} else if (!strcasecmp(arg, "RESTART") || !strcasecmp(arg, "HOT")) {
+			mode = "restart";
+		} else {
+			tx_send_err("BAD_ARG", "usage: REBOOT [RESTART|MENU]");
+			return;
+		}
+	}
 	pending_action = WL_ACT_REBOOT;
-	pending_action_path[0] = 0;
-	tx_send_ok("{\"rebooting\":true}");
+	snprintf(pending_action_path, sizeof(pending_action_path), "%s", mode);
+	char out[64];
+	snprintf(out, sizeof(out), "{\"rebooting\":true,\"mode\":\"%s\"}", mode);
+	tx_send_ok(out);
 }
 
 static void cmd_launch(const char *arg)
@@ -1299,7 +1334,8 @@ static void handle_command(char *line)
 	if (!strcmp(line, "INFO")) { cmd_info(); return; }
 	if (!strcmp(line, "USBDIAG")) { cmd_usbdiag(); return; }
 	if (!strcmp(line, "RELOAD")) { cmd_reload(); return; }
-	if (!strcmp(line, "REBOOT")) { cmd_reboot(); return; }
+	if (!strcmp(line, "REBOOT")) { cmd_reboot(NULL); return; }
+	if (!strncmp(line, "REBOOT ", 7)) { cmd_reboot(line + 7); return; }
 	if (!strcmp(line, "SCREENSHOT")) { cmd_screenshot(); return; }
 	if (!strcmp(line, "LS")) { cmd_ls("/"); return; }
 	if (!strncmp(line, "LS ", 3)) { cmd_ls(line + 3); return; }
@@ -1456,19 +1492,25 @@ static bool step_streaming_op(void)
 				return true;
 			}
 			if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, "..")) continue;
+			char kind = 'F';
+			uint64_t sz = 0, mt = 0;
+#ifdef _DIRENT_HAVE_D_STAT
+			if (S_ISDIR(de->d_stat.st_mode)) kind = 'D';
+			else sz = (uint64_t)de->d_stat.st_size;
+			mt = (uint64_t)de->d_stat.st_mtime;
+#else
 			char child[WIILINK_MAX_PATH + 300];
 			size_t plen = strlen(op_dir_prefix);
 			const char *sep = (plen > 0 && op_dir_prefix[plen - 1] == '/') ? "" : "/";
 			int cn = snprintf(child, sizeof(child), "%s%s%s", op_dir_prefix, sep, de->d_name);
 			if (cn <= 0 || (size_t)cn >= sizeof(child)) continue;
 			struct stat st;
-			char kind = 'F';
-			uint64_t sz = 0, mt = 0;
 			if (stat(child, &st) == 0) {
 				if (S_ISDIR(st.st_mode)) kind = 'D';
 				else sz = (uint64_t)st.st_size;
 				mt = (uint64_t)st.st_mtime;
 			}
+#endif
 			char line[320];
 			int ln = snprintf(line, sizeof(line), "%c\t%" PRIu64 "\t%" PRIu64 "\t%s\n",
 			                  kind, sz, mt, de->d_name);
@@ -1784,6 +1826,8 @@ static void wl_reset_network(void)
 	wl_net_started = false;
 	wl_ip_buf[0] = 0;
 	wl_rebind_fails = 0;
+	wl_was_offline = true;
+	if (wl_retry_attempts < 30u) wl_retry_attempts++;
 	wl_state = WL_STATE_OFFLINE;
 	wl_last_retry_ms = wl_now_ms();
 	update_status_label();
@@ -1798,6 +1842,8 @@ static void wl_start_net_init(void)
 	s32 r = net_init_async(NULL, NULL);
 	if (r < 0 && r != -EBUSY) {
 		wl_net_started = false;
+		wl_was_offline = true;
+		if (wl_retry_attempts < 30u) wl_retry_attempts++;
 		wl_state = WL_STATE_OFFLINE;
 		wl_last_retry_ms = wl_now_ms();
 	} else {
@@ -1806,15 +1852,34 @@ static void wl_start_net_init(void)
 		wl_conn_start_ms = wl_now_ms();
 	}
 #else
+	if (wl_host_link_down) {
+		wl_close(&wl_tcp_fd);
+		wl_close(&wl_udp_fd);
+		wl_net_started = false;
+		wl_ip_buf[0] = 0;
+		wl_was_offline = true;
+		if (wl_retry_attempts < 30u) wl_retry_attempts++;
+		wl_state = WL_STATE_OFFLINE;
+		wl_last_retry_ms = wl_now_ms();
+		update_status_label();
+		return;
+	}
 	snprintf(wl_ip_buf, sizeof(wl_ip_buf), "127.0.0.1");
 	(void)open_udp_socket();
 	if (open_tcp_listener()) {
 		wl_net_started = true;
 		wl_state = WL_STATE_ONLINE;
+		if (wl_was_offline) {
+			wl_watchdog_reconnects++;
+			wl_was_offline = false;
+		}
+		wl_retry_attempts = 0;
 		wl_last_beacon_ms = wl_last_health_ms = wl_now_ms();
 	} else {
 		wl_close(&wl_udp_fd);
 		wl_net_started = false;
+		wl_was_offline = true;
+		if (wl_retry_attempts < 30u) wl_retry_attempts++;
 		wl_state = WL_STATE_OFFLINE;
 		wl_last_retry_ms = wl_now_ms();
 	}
@@ -1867,6 +1932,9 @@ void wiilink_init(void)
 	ready_action = WL_ACT_NONE;
 	wl_rebind_fails = 0;
 	wl_rebind_count = 0;
+	wl_retry_attempts = 0;
+	wl_watchdog_reconnects = 0;
+	wl_was_offline = false;
 #ifdef HW_RVL
 	wl_ip_u32 = 0;
 #endif
@@ -1934,8 +2002,12 @@ void wiilink_poll(const wiilink_env_t *env)
 	cur_env = env;
 
 	if (wl_state == WL_STATE_OFFLINE) {
+		/* Idle-only non-blocking Wi-Fi reconnect watchdog with bounded exponential backoff. */
+		if (wl_cli_fd >= 0 || op_mode != OP_IDLE || cli_sd_paused) return;
 		uint64_t now_retry = wl_now_ms();
-		if (now_retry >= wl_last_retry_ms && now_retry - wl_last_retry_ms >= wl_retry_ms) {
+		unsigned step = wl_retry_attempts > 0 ? wl_retry_attempts - 1u : 0u;
+		uint64_t wait_ms = wiilink_reconnect_backoff_ms(step, wl_retry_ms, wl_retry_max_ms);
+		if (now_retry >= wl_last_retry_ms && now_retry - wl_last_retry_ms >= wait_ms) {
 			wl_start_net_init();
 		}
 		return;
@@ -1971,6 +2043,11 @@ void wiilink_poll(const wiilink_env_t *env)
 		if (open_tcp_listener()) {
 			wl_rebind_fails = 0;
 			wl_state = WL_STATE_ONLINE;
+			if (wl_was_offline) {
+				wl_watchdog_reconnects++;
+				wl_was_offline = false;
+			}
+			wl_retry_attempts = 0;
 			update_status_label();
 			wl_last_beacon_ms = wl_last_health_ms = now_c;
 			(void)send_udp_beacon();
@@ -1989,16 +2066,23 @@ void wiilink_poll(const wiilink_env_t *env)
 
 	uint64_t now = wl_now_ms();
 	if (wl_tcp_fd < 0) {
-		if (now >= wl_last_rebind_ms && now - wl_last_rebind_ms >= wl_rebind_ms) {
+		if (wl_cli_fd < 0 && op_mode == OP_IDLE && !cli_sd_paused &&
+		    now >= wl_last_rebind_ms && now - wl_last_rebind_ms >= wl_rebind_ms) {
 			wl_recover_listener();
 		}
 		if (wl_tcp_fd < 0) return;
 	}
 
-	if (wl_cli_fd < 0 && now >= wl_last_health_ms && now - wl_last_health_ms >= wl_health_ms) {
+	if (wl_cli_fd < 0 && op_mode == OP_IDLE && !cli_sd_paused &&
+	    now >= wl_last_health_ms && now - wl_last_health_ms >= wl_health_ms) {
 		wl_last_health_ms = now;
 		bool need_rebind = !listener_healthy();
 #ifdef HW_RVL
+		s32 nst = net_get_status();
+		if (nst < 0 && nst != -EBUSY) {
+			wl_reset_network();
+			return;
+		}
 		u32 ip = net_gethostip();
 		if (ip == 0) {
 			wl_reset_network();
@@ -2009,6 +2093,11 @@ void wiilink_poll(const wiilink_env_t *env)
 			format_ip_u32(ip);
 			update_status_label();
 			need_rebind = true;
+		}
+#else
+		if (wl_host_link_down) {
+			wl_reset_network();
+			return;
 		}
 #endif
 		if (need_rebind) {
@@ -2155,7 +2244,12 @@ void wiilink_poll(const wiilink_env_t *env)
 			if (wl_cli_fd >= 0 && tx_off == tx_len && op_mode != OP_IDLE && op_mode != OP_PUT) {
 				if (step_streaming_op()) {
 					progress = true;
-#ifndef HW_RVL
+#ifdef HW_RVL
+					/* Pace OP_LS to one 32-entry chunk per VSync (~1920 entries/s) so fast
+					 * directory scans never fill IOS's TCP send buffer and hit libogc's
+					 * net_sendto() partial-send -EAGAIN bug. */
+					if (op_mode == OP_LS) break;
+#else
 					if (wl_cli_fd >= 0 && tx_off < tx_len) (void)tx_flush();
 #endif
 				}
@@ -2213,6 +2307,9 @@ wiilink_action_t wiilink_take_action(char *path_out, size_t path_out_size)
 	return act;
 }
 
+unsigned wiilink_retry_attempts(void) { return wl_retry_attempts; }
+uint32_t wiilink_reconnect_count(void) { return wl_watchdog_reconnects; }
+
 #ifndef HW_RVL
 void wiilink_host_configure(const char *sd_root, uint16_t udp_port, uint16_t tcp_port)
 {
@@ -2229,6 +2326,16 @@ void wiilink_host_set_timeouts(uint64_t auth_ms, uint64_t idle_ms, uint64_t retr
 	wl_retry_ms = retry_ms ? retry_ms : WL_RETRY_MS;
 	wl_rebind_ms = rebind_ms ? rebind_ms : WL_REBIND_MS;
 	wl_health_ms = health_ms ? health_ms : WL_HEALTH_MS;
+}
+
+void wiilink_host_set_max_retry_ms(uint64_t max_ms)
+{
+	wl_retry_max_ms = max_ms ? max_ms : WL_RETRY_MAX_MS;
+}
+
+void wiilink_host_set_link_down(bool down)
+{
+	wl_host_link_down = down;
 }
 
 void wiilink_host_inject_listener_fault(short revents, int poll_err)

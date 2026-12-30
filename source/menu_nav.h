@@ -2,7 +2,8 @@
 #define MENU_NAV_H
 
 enum { K_UP = 1, K_DOWN = 2, K_LEFT = 4, K_RIGHT = 8, K_A = 16, K_B = 32,
-       K_TABL = 64, K_TABR = 128, K_HOME = 256, K_ZL = 512, K_ZR = 1024 };
+       K_TABL = 64, K_TABR = 128, K_HOME = 256, K_ZL = 512, K_ZR = 1024,
+       K_SELECT = 32768, K_START = 65536 };
 enum { RAIL_COUNT = 27, K_JUMP = K_ZL | K_ZR };
 
 static inline int rail_bucket(unsigned char ch)
@@ -24,7 +25,7 @@ static inline int rail_jump(const rail_t *rail, int row, unsigned char ch, int k
 {
 	int dir = keys & K_JUMP;
 	if (dir != K_ZL && dir != K_ZR) return row;
-	if (keys & (K_TABL | K_TABR | K_A | K_B | K_HOME)) return row;
+	if (keys & (K_SELECT | K_TABL | K_TABR | K_A | K_B | K_HOME)) return row;
 	int b = rail_bucket(ch);
 	for (int i = 1; i < RAIL_COUNT; i++) {
 		b = (b + (dir == K_ZR ? 1 : RAIL_COUNT - 1)) % RAIL_COUNT;
@@ -56,8 +57,18 @@ enum { T_GAMES, T_SYSTEM, T_COUNT };
 
 static inline int menu_view(int view, int keys)
 {
-	if (keys & (K_TABL | K_TABR)) return view == T_GAMES ? T_SYSTEM : T_GAMES;
+	if (keys & K_SELECT) return view == T_GAMES ? T_SYSTEM : T_GAMES;
 	return keys & K_B ? T_GAMES : view;
+}
+
+static inline int menu_root_back_to_title(int view, int library, int folder, int keys)
+{
+	return view == T_GAMES && library < 0 && folder == 0 && (keys & K_B) && !(keys & K_SELECT);
+}
+
+static inline int menu_bgm_should_play(int on_title, int bgm_allowed, int sd_ok, int music_enabled)
+{
+	return !on_title && bgm_allowed && sd_ok && music_enabled;
 }
 
 /* On disk, 1 and 2 belonged to Channels and Apps. */

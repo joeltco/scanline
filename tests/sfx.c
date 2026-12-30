@@ -207,10 +207,12 @@ static void test_navigation_triggers(void)
 	assert(sfx_nav_sound(SFX_K_LEFT, 0, 0, 0, 0, 1, 1) == SFX_NONE);
 	assert(sfx_nav_sound(SFX_K_RIGHT, 5, 5, 0, 0, 1, 1) == SFX_NONE);
 
-	/* Games and System switching triggers scroll. */
-	assert(sfx_nav_sound(SFX_K_TABR, 0, 0, 0, 1, 0, 1) == SFX_SCROLL);
-	assert(sfx_nav_sound(SFX_K_TABL, 0, 0, 1, 0, 0, 1) == SFX_SCROLL);
-	assert(sfx_nav_sound(SFX_K_TABR | SFX_K_B, 0, 0, 0, 1, 1, 1) == SFX_SCROLL);
+	/* Games and System switching via Select triggers scroll. */
+	assert(sfx_nav_sound(SFX_K_SELECT, 0, 0, 0, 1, 0, 1) == SFX_SCROLL);
+	assert(sfx_nav_sound(SFX_K_SELECT, 0, 0, 1, 0, 0, 1) == SFX_SCROLL);
+	assert(sfx_nav_sound(SFX_K_SELECT | SFX_K_B, 0, 0, 0, 1, 1, 1) == SFX_SCROLL);
+	assert(sfx_nav_sound(SFX_K_TABR, 0, 0, 0, 0, 0, 1) == SFX_NONE);
+	assert(sfx_nav_sound(SFX_K_TABL, 0, 0, 0, 0, 0, 1) == SFX_NONE);
 
 	/* Select/confirm on A with valid item; silent on empty list. */
 	assert(sfx_nav_sound(SFX_K_A, 2, 2, 0, 0, 0, 1) == SFX_SELECT);

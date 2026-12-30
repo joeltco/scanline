@@ -3,7 +3,8 @@
 #include <assert.h>
 #include <stdio.h>
 
-_Static_assert((int)USBPAD_ZL == K_ZL && (int)USBPAD_ZR == K_ZR, "trigger layout");
+_Static_assert((int)USBPAD_ZL == K_ZL && (int)USBPAD_ZR == K_ZR &&
+               (int)USBPAD_SELECT == K_SELECT && (int)USBPAD_START == K_START, "key layout");
 
 int main(void)
 {
@@ -33,8 +34,11 @@ int main(void)
 	assert(rail_jump(&r, 1, 'M', K_JUMP) == 1);
 	assert(rail_jump(&r, 1, 'M', K_A | K_ZR) == 1);
 	assert(rail_jump(&r, 1, 'M', K_TABL | K_ZL) == 1);
-	assert(menu_view(T_GAMES, K_TABR | K_ZR) == T_SYSTEM);
-	assert(menu_view(T_SYSTEM, K_TABL | K_ZL) == T_GAMES);
+	assert(rail_jump(&r, 1, 'M', K_SELECT | K_ZL) == 1);
+	assert(menu_view(T_GAMES, K_TABR | K_ZR) == T_GAMES);
+	assert(menu_view(T_SYSTEM, K_TABL | K_ZL) == T_SYSTEM);
+	assert(menu_view(T_GAMES, K_SELECT | K_ZR) == T_SYSTEM);
+	assert(menu_view(T_SYSTEM, K_SELECT | K_ZL) == T_GAMES);
 	assert(menu_view(T_GAMES, K_ZL) == T_GAMES);
 	assert(menu_view(T_SYSTEM, K_ZR) == T_SYSTEM);
 
