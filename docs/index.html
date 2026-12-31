@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scanline for Wii — Native 240p CRT Retro Launcher &amp; Online Netplay</title>
+  <meta name="description" content="Scanline is a standalone Nintendo Wii Homebrew Channel launcher built for true 240p NTSC CRTs with deflicker-off, Online Netplay (NES, SNES, Genesis, Arcade + rotated 90° TATE), .ips/.bps Mod Picker, 31 auto-installing engines, and zero NAND writes.">
+  <meta name="keywords" content="Scanline Wii, Nintendo Wii 240p, Wii CRT launcher, Wii Homebrew Channel, 240p deflicker off, Wii netplay, Wii TATE mode, Wii retro launcher, FCEUGX netplay, SNES9XGX netplay, GenPlusGX netplay">
+  <meta name="theme-color" content="#140c18">
+  <link rel="canonical" href="https://joeltco.github.io/scanline/">
+  <link rel="icon" type="image/png" href="favicon.png">
+
+  <!-- OpenGraph -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Scanline for Wii">
+  <meta property="og:title" content="Scanline for Wii — Native 240p CRT Retro Launcher &amp; Online Netplay">
+  <meta property="og:description" content="True 240p NTSC deflicker-off Wii launcher with Online Netplay (NES/SNES/Genesis/Arcade+TATE), 90° TATE lobby, .ips/.bps Mod Picker, and 31 auto-installing engines. Zero NAND writes.">
+  <meta property="og:url" content="https://joeltco.github.io/scanline/">
+  <meta property="og:image" content="https://joeltco.github.io/scanline/og-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Scanline for Nintendo Wii — Native 240p CRT Retro Launcher with Online Netplay and 90-degree TATE Lobby">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Scanline for Wii — Native 240p CRT Retro Launcher &amp; Online Netplay">
+  <meta name="twitter:description" content="True 240p NTSC deflicker-off Wii launcher with Online Netplay (NES/SNES/Genesis/Arcade+TATE), 90° TATE lobby, .ips/.bps Mod Picker, and 31 auto-installing engines.">
+  <meta name="twitter:image" content="https://joeltco.github.io/scanline/og-preview.png">
+
+  <!-- Structured Data (JSON-LD) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Scanline for Wii",
+    "alternateName": "Scanline 240p Launcher",
+    "description": "Native 240p NTSC CRT retro launcher for Nintendo Wii Homebrew Channel with deflicker-off, Online Netplay (NES, SNES, Genesis, Arcade + 90-degree TATE), .ips/.bps Mod Picker, 31 auto-installing engines, and zero NAND writes.",
+    "applicationCategory": "GameApplication",
+    "operatingSystem": "Nintendo Wii (Homebrew Channel)",
+    "softwareVersion": "2.4.2",
+    "license": "https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html",
+    "url": "https://joeltco.github.io/scanline/",
+    "downloadUrl": "https://github.com/joeltco/scanline/releases/latest",
+    "codeRepository": "https://github.com/joeltco/scanline",
+    "screenshot": [
+      "https://joeltco.github.io/scanline/screenshots/title-screen.png",
+      "https://joeltco.github.io/scanline/screenshots/main-menu.png",
+      "https://joeltco.github.io/scanline/screenshots/online-lobby-horiz.png",
+      "https://joeltco.github.io/scanline/screenshots/online-lobby-tate.png",
+      "https://joeltco.github.io/scanline/screenshots/tate-waiting-room.png",
+      "https://joeltco.github.io/scanline/screenshots/mod-picker.png"
+    ],
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
+
+  <style>
+    :root {
+      --bg: #110b15;
+      --bg-panel: #1a1120;
+      --bg-card: #211629;
+      --border: #3a2744;
+      --amber: #f5b04b;
+      --amber-bright: #ffd685;
+      --copper: #c96c2b;
+      --cyan: #67e8f9;
+      --green: #52e288;
+      --purple: #b892ff;
+      --text: #f4efe6;
+      --muted: #b6aab8;
+      --mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background:
+        radial-gradient(ellipse 80% 50% at 50% 0%, rgba(201, 108, 43, 0.16), transparent 65%),
+        radial-gradient(ellipse 60% 45% at 85% 25%, rgba(103, 232, 249, 0.08), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      position: relative;
+    }
+
+    /* Subtle non-intrusive CRT scanlines */
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, 0) 0px,
+        rgba(0, 0, 0, 0) 2px,
+        rgba(0, 0, 0, 0.14) 3px
+      );
+      z-index: 999;
+    }
+
+    a { color: var(--amber-bright); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(17, 11, 21, 0.9);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 0;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none !important;
+    }
+    .brand img {
+      height: 34px;
+      width: auto;
+      image-rendering: pixelated;
+      border-radius: 4px;
+      border: 1px solid rgba(245, 176, 75, 0.45);
+    }
+    .brand-ver {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: rgba(245, 176, 75, 0.14);
+      border: 1px solid rgba(245, 176, 75, 0.45);
+      color: var(--amber-bright);
+    }
+    .nav-links {
+      display: flex;
+      gap: 18px;
+      align-items: center;
+      font-size: 0.92rem;
+      flex-wrap: wrap;
+    }
+    .nav-links a { color: var(--muted); font-weight: 500; }
+    .nav-links a:hover { color: var(--amber-bright); text-decoration: none; }
+
+    /* Hero */
+    .hero {
+      padding: 56px 0 42px;
+      display: grid;
+      grid-template-columns: 1.08fr 0.92fr;
+      gap: 36px;
+      align-items: center;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      background: rgba(103, 232, 249, 0.08);
+      border: 1px solid rgba(103, 232, 249, 0.35);
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 16px;
+    }
+    h1 {
+      margin: 0 0 14px;
+      font-size: clamp(2.1rem, 4.4vw, 3.25rem);
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+    }
+    h1 span { color: var(--amber); }
+    .lead {
+      font-size: 1.08rem;
+      color: #ddd4e0;
+      margin: 0 0 26px;
+      max-width: 58ch;
+    }
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 13px 22px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.98rem;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+      text-decoration: none !important;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-primary {
+      background: linear-gradient(180deg, #f8be5e, #d9822b);
+      color: #1a0f12;
+      box-shadow: 0 6px 24px rgba(245, 176, 75, 0.28);
+    }
+    .btn-secondary {
+      background: var(--bg-card);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { border-color: var(--amber); }
+    .meta-note {
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    /* Hero CRT bezel */
+    .crt-frame {
+      background: #0d0810;
+      border: 2px solid rgba(245, 176, 75, 0.55);
+      border-radius: 14px;
+      padding: 10px;
+      box-shadow:
+        0 18px 48px rgba(0, 0, 0, 0.55),
+        0 0 40px rgba(245, 176, 75, 0.12);
+    }
+    .crt-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 6px;
+      image-rendering: pixelated;
+    }
+    .crt-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
+      padding: 2px 4px 0;
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+    .crt-led {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--green);
+    }
+    .crt-led::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+
+    /* Sections */
+    section { padding: 48px 0; }
+    .section-head { margin-bottom: 26px; }
+    h2 {
+      margin: 0 0 8px;
+      font-size: clamp(1.45rem, 2.8vw, 2rem);
+      letter-spacing: -0.01em;
+    }
+    .section-sub {
+      margin: 0;
+      color: var(--muted);
+      max-width: 68ch;
+    }
+
+    /* Features Grid */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .card:hover { border-color: rgba(245, 176, 75, 0.45); }
+    .pill {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 4px;
+      margin-bottom: 10px;
+      letter-spacing: 0.04em;
+    }
+    .pill-amber { color: var(--amber-bright); background: rgba(245, 176, 75, 0.14); border: 1px solid rgba(245, 176, 75, 0.4); }
+    .pill-green { color: var(--green); background: rgba(82, 226, 136, 0.12); border: 1px solid rgba(82, 226, 136, 0.35); }
+    .pill-cyan { color: var(--cyan); background: rgba(103, 232, 249, 0.12); border: 1px solid rgba(103, 232, 249, 0.35); }
+    .pill-purple { color: var(--purple); background: rgba(184, 146, 255, 0.12); border: 1px solid rgba(184, 146, 255, 0.35); }
+    .card h3 { margin: 0 0 8px; font-size: 1.08rem; }
+    .card p { margin: 0; color: var(--muted); font-size: 0.94rem; }
+
+    /* Gallery */
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .shot-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.14s ease;
+      display: flex;
+      flex-direction: column;
+    }
+    .shot-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--amber);
+    }
+    .shot-media {
+      background: #0b070e;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      min-height: 260px;
+    }
+    .shot-media img {
+      max-width: 100%;
+      max-height: 360px;
+      width: auto;
+      height: auto;
+      image-rendering: pixelated;
+      border-radius: 4px;
+    }
+    .shot-cap {
+      padding: 14px 16px;
+      border-top: 1px solid var(--border);
+    }
+    .shot-cap strong {
+      display: block;
+      font-size: 0.96rem;
+      margin-bottom: 3px;
+    }
+    .shot-cap span {
+      display: block;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    /* Install Steps */
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .step-num {
+      font-family: var(--mono);
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--amber);
+      margin-bottom: 6px;
+    }
+    code {
+      font-family: var(--mono);
+      font-size: 0.88em;
+      background: rgba(255, 255, 255, 0.07);
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: var(--amber-bright);
+    }
+    .tree-box {
+      margin-top: 20px;
+      background: #0d0811;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      font-family: var(--mono);
+      font-size: 0.85rem;
+      color: #dfd7e5;
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    /* FAQ */
+    .faq-list {
+      display: grid;
+      gap: 12px;
+    }
+    details {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 15px 18px;
+    }
+    details[open] { border-color: rgba(245, 176, 75, 0.45); }
+    summary {
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 1rem;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::after {
+      content: "+";
+      font-family: var(--mono);
+      color: var(--amber);
+      font-size: 1.2rem;
+    }
+    details[open] summary::after { content: "−"; }
+    details p {
+      margin: 12px 0 0;
+      color: var(--muted);
+      font-size: 0.94rem;
+    }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(7, 4, 10, 0.92);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      z-index: 200;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img {
+      max-width: min(92vw, 960px);
+      max-height: 80vh;
+      image-rendering: pixelated;
+      border: 2px solid var(--amber);
+      border-radius: 8px;
+      background: #000;
+    }
+    .lightbox-caption {
+      font-family: var(--mono);
+      font-size: 0.9rem;
+      color: var(--amber-bright);
+      text-align: center;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0 40px;
+      margin-top: 24px;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+    .foot-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    @media (max-width: 900px) {
+      .hero { grid-template-columns: 1fr; padding-top: 34px; }
+      .grid-3, .steps { grid-template-columns: 1fr; }
+      .gallery-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#top" aria-label="Scanline for Wii Home">
+      <img src="icon.png" alt="Scanline Logo">
+      <span class="brand-ver" id="nav-ver">v2.4.2</span>
+    </a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="#features">Features</a>
+      <a href="#screenshots">Screenshots</a>
+      <a href="#install">SD Install</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/joeltco/scanline">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top" class="wrap">
+  <section class="hero">
+    <div>
+      <div class="eyebrow">Nintendo Wii Homebrew • True NTSC 240p</div>
+      <h1>Native <span>240p CRT</span> Launcher &amp; Online Netplay</h1>
+      <p class="lead">
+        Scanline turns a Homebrew-enabled Nintendo Wii into a crisp, deflicker-off 240p CRT retro console — complete with Online Netplay for NES, SNES, Genesis &amp; Arcade, a rotated 90° TATE lobby for vertical shmups, RAM-based <code>.ips</code>/<code>.bps</code> mod patching, and 31 auto-installing engines.
+      </p>
+      <div class="cta-row">
+        <a id="download-btn" class="btn btn-primary" href="https://github.com/joeltco/scanline/releases/latest">
+          ⬇ Download <span id="download-label">Scanline-2.4.2-SD.zip</span>
+        </a>
+        <a class="btn btn-secondary" href="https://github.com/joeltco/scanline/releases">
+          All Releases &amp; Changelog
+        </a>
+      </div>
+      <div class="meta-note" id="release-meta">
+        Standalone Homebrew Channel app • Zero NAND writes • Free &amp; Open Source (GPLv2)
+      </div>
+    </div>
+
+    <div class="crt-frame">
+      <img src="screenshots/title-screen.png" alt="Scanline 240p CRT Title Screen on Nintendo Wii" width="640" height="480">
+      <div class="crt-bar">
+        <span class="crt-led">NTSC 240p • 60Hz • DF:OFF</span>
+        <span>16px CRT SAFE AREA</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="section-head">
+      <h2>Built strictly for 240p CRTs</h2>
+      <p class="section-sub">Every screen, emulator profile, and network modal is crafted for real 15 kHz RGB/component/composite CRTs with zero 480i flicker or blurry scaling.</p>
+    </div>
+
+    <div class="grid-3">
+      <article class="card">
+        <span class="pill pill-amber">TRUE 240p</span>
+        <h3>NTSC 240p + Deflicker-Off</h3>
+        <p>Forces crisp progressive 240p output with the Wii deflicker filter disabled, strict 16px overscan bounds, and exact 1:1 224-in-240 vertical centering for arcade games.</p>
+      </article>
+
+      <article class="card">
+        <span class="pill pill-green">ONLINE NETPLAY</span>
+        <h3>NES, SNES, Genesis &amp; Arcade</h3>
+        <p>Join live rooms or launch locked-game <strong>PLAY ONLINE</strong> directly from any title without re-picking your ROM. Includes 4-character room codes, ping bars, and SHA-256 ROM match checks across 8 netplay DOLs.</p>
+      </article>
+
+      <article class="card">
+        <span class="pill pill-cyan">90° TATE MODE</span>
+        <h3>Rotated Vertical Shmup Lobby</h3>
+        <p>Flip your CRT on its side for a native 240×320 portrait TATE online lobby, waiting room, and vertical arcade experience (CPS1, CPS2, FBA2012, MAME2003+).</p>
+      </article>
+
+      <article class="card">
+        <span class="pill pill-purple">MOD PICKER</span>
+        <h3>.IPS &amp; .BPS Soft-Patching</h3>
+        <p>Drop fan translations and ROM hacks into <code>sd:/patches/&lt;system&gt;/</code>. Scanline soft-patches cleanly in RAM while keeping base ROMs untouched — works offline and in modded online lobbies.</p>
+      </article>
+
+      <article class="card">
+        <span class="pill pill-amber">AUTO-INSTALL</span>
+        <h3>31 Engines Over HTTPS</h3>
+        <p>Open <strong>System → Download Missing Engines</strong> on your Wii to fetch and SHA-256 verify 26 custom Scanline engine destinations plus upstream Libretro Buildbot Wii cores over BearSSL TLS 1.2.</p>
+      </article>
+
+      <article class="card">
+        <span class="pill pill-green">SAFE &amp; SIGNED</span>
+        <h3>HBC App • Zero NAND Writes</h3>
+        <p>Runs straight from a FAT32 SD card via Homebrew Channel with universal IOS58 USB/GC/Wiimote pad support and automatic P-256 signed updates with trial rollback.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="screenshots">
+    <div class="section-head">
+      <h2>Real 240p Captures</h2>
+      <p class="section-sub">Click any screenshot to inspect crisp integer-scaled pixels up close.</p>
+    </div>
+
+    <div class="gallery-grid">
+      <figure class="shot-card" data-src="screenshots/title-screen.png" data-title="Silent 240p Title Screen — NTSC 240p, Deflicker-Off">
+        <div class="shot-media"><img src="screenshots/title-screen.png" alt="Scanline Silent 240p Title Screen" loading="lazy"></div>
+        <figcaption class="shot-cap">
+          <strong>Silent 240p Title Screen</strong>
+          <span>Clean pixel-art boot splash strictly inside 16px CRT safe area.</span>
+        </figcaption>
+      </figure>
+
+      <figure class="shot-card" data-src="screenshots/main-menu.png" data-title="Main Games Launcher — Consoles, WiiWare 240p, Arcade & PC FPS">
+        <div class="shot-media"><img src="screenshots/main-menu.png" alt="Scanline Main Games Menu" loading="lazy"></div>
+        <figcaption class="shot-cap">
+          <strong>Games Launcher</strong>
+          <span>NES, FDS, SNES, GB/GBC/GBA, Genesis, Sega CD, SMS/GG, PS1, WiiWare 240p, Arcade, and DOS/PC FPS.</span>
+        </figcaption>
+      </figure>
+
+      <figure class="shot-card" data-src="screenshots/online-lobby-horiz.png" data-title="Scanline Online Netplay Lobby — Horizontal 320×240">
+        <div class="shot-media"><img src="screenshots/online-lobby-horiz.png" alt="Scanline Horizontal Online Netplay Lobby" loading="lazy"></div>
+        <figcaption class="shot-cap">
+          <strong>Online Netplay Lobby (Horizontal)</strong>
+          <span>Filter by NES, SNES, Genesis, Arcade, TATE, Classic, or Modded with live ping and SHA-256 ROM match badges.</span>
+        </figcaption>
+      </figure>
+
+      <figure class="shot-card" data-src="screenshots/mod-picker.png" data-title=".IPS / .BPS Mod Picker — Soft-Patching in RAM">
+        <div class="shot-media"><img src="screenshots/mod-picker.png" alt="Scanline Mod Picker for IPS and BPS patches" loading="lazy"></div>
+        <figcaption class="shot-cap">
+          <strong>.IPS / .BPS Mod Picker</strong>
+          <span>Auto-matches patches from <code>sd:/patches/&lt;system&gt;/</code> for offline play or hosting modded online rooms.</span>
+        </figcaption>
+      </figure>
+
+      <figure class="shot-card" data-src="screenshots/online-lobby-tate.png" data-title="Rotated 90° TATE Online Lobby — Native 240×320 Portrait">
+        <div class="shot-media"><img src="screenshots/online-lobby-tate.png" alt="Rotated 90-degree TATE Online Lobby" loading="lazy"></div>
+        <figcaption class="shot-cap">
+          <strong>Rotated 90° TATE Online Lobby</strong>
+          <span>Dedicated portrait UI for vertical CRT shmups with FBA2012, CPS2, and MAME2003+ rooms.</span>
+        </figcaption>
+      </figure>
+
+      <figure class="shot-card" data-src="screenshots/tate-waiting-room.png" data-title="Rotated 90° TATE Waiting Room — SHA-256 Verified">
+        <div class="shot-media"><img src="screenshots/tate-waiting-room.png" alt="Rotated 90-degree TATE Waiting Room" loading="lazy"></div>
+        <figcaption class="shot-cap">
+          <strong>90° TATE Waiting Room</strong>
+          <span>Share a 4-character code, verify identical ROM hashes, and start synced 60Hz lockstep netplay.</span>
+        </figcaption>
+      </figure>
+
+      <figure class="shot-card" data-src="screenshots/game-action-menu.png" data-title="Game Action Menu — Play Offline, Mods, or Locked-Game Play Online">
+        <div class="shot-media"><img src="screenshots/game-action-menu.png" alt="Scanline Game Action Menu" loading="lazy"></div>
+        <figcaption class="shot-cap">
+          <strong>Per-Game Action Menu</strong>
+          <span>Play clean, apply RAM mods, or jump straight into locked-game <strong>PLAY ONLINE</strong> room setup.</span>
+        </figcaption>
+      </figure>
+
+      <figure class="shot-card" data-src="screenshots/engines-downloader.png" data-title="Download Missing Engines — 31 Verified Engines via BearSSL TLS 1.2">
+        <div class="shot-media"><img src="screenshots/engines-downloader.png" alt="Scanline Download Missing Engines Modal" loading="lazy"></div>
+        <figcaption class="shot-cap">
+          <strong>Download Missing Engines</strong>
+          <span>Install and SHA-256 verify all 31 emulator &amp; PC FPS engines directly on your Wii over HTTPS.</span>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="section-head">
+      <h2>3-Step SD Card Setup</h2>
+      <p class="section-sub">Works on any Nintendo Wii with the Homebrew Channel already installed and a FAT32 SD card.</p>
+    </div>
+
+    <div class="steps">
+      <div class="card">
+        <div class="step-num">STEP 01</div>
+        <h3>Download &amp; Extract</h3>
+        <p>Download <code>Scanline-*-SD.zip</code> from the latest release and extract it directly to the root of a backed-up FAT32 SD card.</p>
+      </div>
+
+      <div class="card">
+        <div class="step-num">STEP 02</div>
+        <h3>Launch from HBC</h3>
+        <p>Insert the SD card, open the <strong>Homebrew Channel</strong>, pick <strong>Scanline</strong>, and press <strong>Load</strong>. Use <code>Select</code> (Wiimote <code>-</code> / GC <code>Z</code> / USB <code>Select</code>) to switch between Games &amp; System.</p>
+      </div>
+
+      <div class="card">
+        <div class="step-num">STEP 03</div>
+        <h3>Install Engines &amp; Add Games</h3>
+        <p>Open <strong>System → Download Missing Engines</strong> on Wi-Fi to fetch verified emulators automatically, then place your own games/BIOS using <code>FOLDERS.txt</code> on the SD root.</p>
+      </div>
+    </div>
+
+    <div class="tree-box">SD card root
+├── apps/menu240/     (boot.dol, factory.dol, factory.sig, gecko-boot.dol, icon.png, meta.xml)
+├── codes/            (auto-verified 240p WiiWare GCT lists)
+├── menu240/          (profiles, playlists, settings, bgm.wav)
+├── patches/          (your own .ips / .bps mods by system, e.g. patches/nes, patches/snes)
+├── roms/             (arcade, arcade/TATE, pcfps — see FOLDERS.txt for all paths)
+└── FOLDERS.txt</div>
+  </section>
+
+  <section id="faq">
+    <div class="section-head">
+      <h2>Frequently Asked Questions</h2>
+    </div>
+
+    <div class="faq-list">
+      <details open>
+        <summary>Is Scanline a CFW or does it modify my Wii NAND?</summary>
+        <p><strong>No.</strong> Scanline is a standalone Homebrew Channel application that runs completely from your FAT32 SD card with <strong>zero NAND writes</strong>. Optional Priiloader autoboot is never performed automatically and stays entirely under the console owner's manual control.</p>
+      </details>
+
+      <details>
+        <summary>Are ROMs, BIOS files, or game artwork included?</summary>
+        <p><strong>No.</strong> Scanline includes the launcher, 240p/deflicker-off configuration profiles, folder templates, and clean-room GPLv2 WiiWare helper. Players supply their own games, BIOS files, and optional <code>.ips</code>/<code>.bps</code> patches. Emulator engines can be downloaded cleanly inside <strong>System → Download Missing Engines</strong>.</p>
+      </details>
+
+      <details>
+        <summary>What displays and cables are supported?</summary>
+        <p>Scanline outputs true <strong>NTSC 240p (60 Hz)</strong> with the deflicker filter off. Use a standard CRT TV (composite, S-Video, component, or RGB SCART) or a retro scaler that supports NTSC 240p. A 480p-only HDMI dongle may show a blank image if it rejects 240p.</p>
+      </details>
+
+      <details>
+        <summary>Which controllers work with Scanline?</summary>
+        <p>Wii Remote, Classic Controller / Classic Controller Pro, GameCube controllers, and standard USB gamepads via IOS58. In the menu, use D-Pad to move, <code>A</code> to open, <code>B</code> to go back, and <code>Select</code> (Wiimote/Classic <code>-</code>, GameCube <code>Z</code>, or USB <code>Select/Back</code>) to toggle Games &amp; System.</p>
+      </details>
+
+      <details>
+        <summary>How do online updates stay safe?</summary>
+        <p>Open <strong>System → Check for Updates</strong> (or respond to the non-blocking update banner). Every release is verified over BearSSL TLS 1.2 against an embedded P-256 public key and boots in trial mode first — if you don't confirm at the title screen, rebooting automatically rolls back to the previous signed build.</p>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot-row">
+    <div>Scanline for Nintendo Wii • Open Source under <a href="https://github.com/joeltco/scanline/blob/main/LICENSE">GPLv2</a></div>
+    <div>
+      <a href="https://github.com/joeltco/scanline">Source Code</a>
+      &nbsp;•&nbsp;
+      <a href="https://github.com/joeltco/scanline/releases/latest">Latest Release</a>
+      &nbsp;•&nbsp;
+      <a href="https://github.com/joeltco/scanline/issues">Report an Issue</a>
+    </div>
+  </div>
+</footer>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot preview">
+  <img id="lightbox-img" src="" alt="">
+  <div class="lightbox-caption" id="lightbox-cap"></div>
+</div>
+
+<script>
+  // Lightbox preview
+  const lb = document.getElementById('lightbox');
+  const lbImg = document.getElementById('lightbox-img');
+  const lbCap = document.getElementById('lightbox-cap');
+  document.querySelectorAll('.shot-card').forEach((card) => {
+    card.addEventListener('click', () => {
+      lbImg.src = card.dataset.src;
+      lbImg.alt = card.dataset.title;
+      lbCap.textContent = card.dataset.title + ' (click anywhere or press Esc to close)';
+      lb.classList.add('open');
+    });
+  });
+  lb.addEventListener('click', () => lb.classList.remove('open'));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') lb.classList.remove('open');
+  });
+
+  // Auto-resolve latest Scanline-*-SD.zip asset from GitHub Releases API (static fallback already set)
+  fetch('https://api.github.com/repos/joeltco/scanline/releases/latest', {
+    headers: { 'Accept': 'application/vnd.github+json' }
+  })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((rel) => {
+      if (!rel || !rel.tag_name) return;
+      const verEl = document.getElementById('nav-ver');
+      if (verEl) verEl.textContent = rel.tag_name;
+      const assets = Array.isArray(rel.assets) ? rel.assets : [];
+      const sdZip = assets.find((a) => a.name && /^Scanline-.*-SD\.zip$/i.test(a.name));
+      if (sdZip && sdZip.browser_download_url) {
+        const btn = document.getElementById('download-btn');
+        const lbl = document.getElementById('download-label');
+        const meta = document.getElementById('release-meta');
+        if (btn) btn.href = sdZip.browser_download_url;
+        if (lbl) lbl.textContent = sdZip.name;
+        if (meta && sdZip.size) {
+          const mb = (sdZip.size / (1024 * 1024)).toFixed(1);
+          meta.textContent = `Latest ${rel.tag_name} (${mb} MB) • Standalone Homebrew Channel app • Zero NAND writes • GPLv2`;
+        }
+      }
+    })
+    .catch(() => {});
+</script>
+</body>
+</html>
