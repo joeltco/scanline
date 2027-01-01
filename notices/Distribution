@@ -1,7 +1,7 @@
-Scanline 2.4.4 distribution inventory, 2027-01-01
+Scanline 2.4.5 distribution inventory, 2027-01-01
 
 Keep this directory and LICENSE with the launcher. Supply the complete
-Scanline-2.4.4-source.zip and gecko-boot-clean-src.tar.gz alongside the
+Scanline-2.4.5-source.zip and gecko-boot-clean-src.tar.gz alongside the
 binaries, including on any mirror.
 Preserve access for each version offered by the updater. The source ZIP
 contains the build scripts, public verification key, launcher and loader,

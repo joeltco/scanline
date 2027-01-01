@@ -29,4 +29,4 @@
 {"SMS", "sd:/apps/retroarch-sms/genesis_plus_gx_libretro_wii.dol", "36fad7302ee2f4569fc3b4882b3348a3127a51b3f8eb3c95ffe8f9f4408a81ed", 4606304, NULL},
 {"WONDERSWAN", "sd:/apps/retroarch-wsc/mednafen_wswan_libretro_wii.dol", "6bf0846a286d4285b04341181468ab52ccb28f65495883c36f6cd9810e067371", 9755008, NULL},
 {"SNES9XGX", "sd:/apps/snes9xgx/boot.dol", "7c37a9f010ae256af5aef73647a51f721df8f439f7d0f53a864ff49b79d27156", 5764800, NULL},
-{"VBAGX", "sd:/apps/vbagx/boot.dol", "e9c3988a3284f2f3e33170d32fc532fe66549d99643d01a61ec046a4570ff69a", 5458112, NULL},
+{"VBAGX", "sd:/apps/vbagx/boot.dol", "6bd9fc670540f1f1bcb3cf15354702d83b645dde89d2f0ef25f51ae24bbd9940", 5489472, NULL},

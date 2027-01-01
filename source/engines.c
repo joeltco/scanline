@@ -503,6 +503,9 @@ static const char *legacy_hash(const Engine *e, const char *digest) {
      "b1752ef89418f9ed939c3b5afc2b06a02a9c80473e941f5df33e067ea12c9688"},
     {"98648cfbd282b524875cbbbface73c13b23e446f9a7ea7bbafc73105e13fbc6a",
      "785f261abd74bb99cba529d371a34c4bbe23422ba797b6d24c60fa5c0108af5e"},
+    /* VBA GX v2.4.5 reset-warning guard repairs v2.4.0..v2.4.4 VBA GX build */
+    {"6bd9fc670540f1f1bcb3cf15354702d83b645dde89d2f0ef25f51ae24bbd9940",
+     "e9c3988a3284f2f3e33170d32fc532fe66549d99643d01a61ec046a4570ff69a"},
   };
   for (unsigned k = 0; k < sizeof known / sizeof *known; ++k)
     if (!strcmp(e->sha, known[k].target) && !strcmp(digest, known[k].old))

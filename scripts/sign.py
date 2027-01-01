@@ -19,5 +19,5 @@ if __name__=='__main__':
     assert f'"{v//10000}.{v//100%100}.{v%100}"' in h
     payload=Path('scanline.dol').read_bytes()
     Path('dist').mkdir(exist_ok=True)
-    Path('dist/scanline.sig').write_bytes(manifest(key,payload,v,'Audit Polish: TATE 16px, UI & MIT-Host Sync'))
+    Path('dist/scanline.sig').write_bytes(manifest(key,payload,v,'VBA GX GB Hardware Reset-Warning Confirmation'))
     Path('dist/scanline.dol').write_bytes(payload)

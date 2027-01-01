@@ -1,11 +1,11 @@
-Scanline 2.4.4 • Download Missing Engines
+Scanline 2.4.5 • Download Missing Engines
 
 All 31 destinations require the listed size and SHA-256 for installation.
 The public endpoint is
-https://github.com/joeltco/scanline/releases/download/v2.4.4/<sha256>.dol
+https://github.com/joeltco/scanline/releases/download/v2.4.5/<sha256>.dol
 
 All 31/31 destinations (25 unique MEM1-safe Wii DOL builds) are pinned and
-served directly from signed GitHub release v2.4.4 with zero rotating
+served directly from signed GitHub release v2.4.5 with zero rotating
 Libretro nightly buildbot dependencies and zero GPLv3 RetroArch conflicts:
   - EDuke32, NBlood, VoidSW: clean-room MIT scanline-fps-host
     (`scanline-fps-host-src.tar.gz` + `nblood-libretro-src.tar.gz`; see
@@ -22,13 +22,13 @@ Libretro nightly buildbot dependencies and zero GPLv3 RetroArch conflicts:
     `bluemsx-libretro-src.tar.gz`, `genesis-plus-gx-libretro-src.tar.gz`;
     see notices/Scanline-Retro-Host, STELLA2014_LICENSE.txt,
     BLUEMSX_LICENSE.txt, and GENPLUSGX_LICENSE.txt)
-No engine DOL is included in Scanline-2.4.4-SD.zip.
+No engine DOL is included in Scanline-2.4.5-SD.zip.
 
 Bundled WiiWare 240p helper:
    apps/menu240/gecko-boot.dol (613248 bytes, SHA-256
    538a5bb5a09d250527a1cfa032c59568f6558448e2f523d793be53504e060210) is
    Scanline's 100% clean-room GPLv2 helper (sl_multidol + sl_gct_handler,
-   zero legacy Gecko OS binary blobs) bundled inside Scanline-2.4.4-SD.zip
+   zero legacy Gecko OS binary blobs) bundled inside Scanline-2.4.5-SD.zip
    and accompanied by gecko-boot-clean-src.tar.gz (see notices/Video).
 
 Installation
@@ -39,7 +39,7 @@ MSX/MSX2, and SMS/Game Gear. It creates missing configuration, bezel
 overlay, and GCT files and keeps personal files untouched.
 After confirmation it downloads missing assets over HTTPS, syncs them and
 checks size and SHA-256 from disk. Only previously identified legacy or
-prior v2.4.1–v2.4.3 downloads are offered as REPAIR and retained with a
+prior v2.4.1–v2.4.4 downloads are offered as REPAIR and retained with a
 .previous suffix on success. Unknown files are never overwritten.
 
 Required size and SHA-256 by destination
@@ -74,4 +74,4 @@ SUPERGRAFX 10695488 9324df03f5b3d85a839747a1c6fbc994be6689c6fda028159d98130bf4d7
 SMS 4606304 36fad7302ee2f4569fc3b4882b3348a3127a51b3f8eb3c95ffe8f9f4408a81ed apps/retroarch-sms/genesis_plus_gx_libretro_wii.dol
 WONDERSWAN 9755008 6bf0846a286d4285b04341181468ab52ccb28f65495883c36f6cd9810e067371 apps/retroarch-wsc/mednafen_wswan_libretro_wii.dol
 SNES9XGX 5764800 7c37a9f010ae256af5aef73647a51f721df8f439f7d0f53a864ff49b79d27156 apps/snes9xgx/boot.dol
-VBAGX 5458112 e9c3988a3284f2f3e33170d32fc532fe66549d99643d01a61ec046a4570ff69a apps/vbagx/boot.dol
+VBAGX 5489472 6bd9fc670540f1f1bcb3cf15354702d83b645dde89d2f0ef25f51ae24bbd9940 apps/vbagx/boot.dol
