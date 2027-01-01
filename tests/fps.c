@@ -67,6 +67,22 @@ int main(void)
 	migrate_game(&mc, &mf, "sd:/vbagx/roms/GBC/Translations/Legacy.gbc");
 	assert(mc == GBC && mf == 0);
 	assert(!scan_roms(PCFPS,0,check) && count==0);
+	/* Auto-detection can request MSX2+ firmware absent from both profiles. */
+	for (int i=0; i<2; i++) {
+		const char *opt = i ? "sd:/menu240/msx2/config/blueMSX/blueMSX.opt"
+		                    : "sd:/menu240/msx/config/blueMSX/blueMSX.opt";
+		char line[80];
+		FILE *profile = fopen(opt, "rb");
+		assert(profile && fgets(line, sizeof line, profile));
+		assert(!strcmp(line, i ? "bluemsx_msxtype = \"MSX2\"\n" : "bluemsx_msxtype = \"MSX\"\n"));
+		assert(fgets(line, sizeof line, profile) && !strcmp(line, "bluemsx_vdp_synctype = \"60Hz\"\n"));
+		fclose(profile);
+		put(opt, "player settings");
+		assert(setup_defaults());
+		profile = fopen(opt, "rb");
+		assert(profile && fgets(line, sizeof line, profile) && !strcmp(line, "player settings"));
+		fclose(profile);
+	}
 	put("sd:/menu240/pcfps/options.cfg","personal");
 	put("sd:/menu240/pcfps/saves/test","saved");
 	put("sd:/menu240/pcfps-titles.tsv","blood/BLOOD.INI\tMy Blood\n");

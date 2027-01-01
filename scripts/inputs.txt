@@ -95,6 +95,8 @@ tests/usbpad/test.c
 tests/video.c
 defaults/apps/retroarch-pcfps/retroarch.cfg
 defaults/catalog.tsv
+defaults/menu240/msx/config/blueMSX/blueMSX.opt
+defaults/menu240/msx2/config/blueMSX/blueMSX.opt
 defaults/menu240/pcfps/config/PrBoom/PrBoom.opt
 defaults/menu240/pcfps/config/TyrQuake/TyrQuake.opt
 defaults/menu240/pcfps/config/ecwolf/ecwolf.opt
@@ -157,6 +159,10 @@ notices/BUILDLIC.TXT
 notices/Scanline-FPS-Host
 notices/MAME_2003_PLUS_LICENSE.md
 notices/Scanline-MAME-Host
+notices/Scanline-Retro-Host
+notices/STELLA2014_LICENSE.txt
+notices/BLUEMSX_LICENSE.txt
+notices/GENPLUSGX_LICENSE.txt
 defaults/menu240/pcfps/config/EDuke32/EDuke32.opt
 defaults/menu240/pcfps/config/NBlood/NBlood.opt
 tests/engines.c
@@ -194,3 +200,11 @@ server/src/udp_relay.mjs
 server/test/mod_patch.test.mjs
 server/test/server.test.mjs
 server/test/udp_unit.test.mjs
+defaults/menu240/gamegear/overlays/gamegear-1702.png
+defaults/menu240/gamegear/overlays/gamegear-1702.cfg
+defaults/menu240/ngp/overlays/ngp-1702.png
+defaults/menu240/ngp/overlays/ngp-1702.cfg
+defaults/menu240/lynx/overlays/super-lynx.png
+defaults/menu240/lynx/overlays/super-lynx.cfg
+defaults/menu240/wsc/overlays/wsc-1702.png
+defaults/menu240/wsc/overlays/wsc-1702.cfg

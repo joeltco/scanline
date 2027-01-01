@@ -1,0 +1,55 @@
+================================================================================
+SCANLINE-RETRO-HOST — THIRD-PARTY & ENGINE LICENSE NOTICES
+================================================================================
+
+This distribution contains standalone Nintendo Wii binaries linking the
+clean-room MIT-licensed Wii libretro host (`scanline-retro-host`) with static
+libretro cores:
+  - Stella 2014 (`stella2014_libretro_wii.a`, Atari 2600) — GPL-2.0
+  - blueMSX (`bluemsx_libretro_wii.a`, MSX / MSX2) — blueMSX / component licenses
+  - Genesis Plus GX (`genesis_plus_gx_libretro_wii.a`, SMS / Game Gear) —
+    Genesis Plus GX Non-Commercial License
+
+ZERO GPLv3 RetroArch frontend source code, object files, or libraries are
+linked into any binary in this distribution.
+
+Distribution terms:
+  - Strictly FREE OF CHARGE ($0) — non-commercial distribution only (per
+    Genesis Plus GX Non-Commercial License and blueMSX component terms).
+  - Complete corresponding source archives (`scanline-retro-host-src.tar.gz`,
+    `stella2014-libretro-src.tar.gz`, `bluemsx-libretro-src.tar.gz`,
+    `genesis-plus-gx-libretro-src.tar.gz`) are distributed alongside the
+    binaries.
+  - NO ROM images, BIOS images, or copyrighted game assets are included.
+
+--------------------------------------------------------------------------------
+1. SCANLINE-RETRO-HOST (MIT LICENSE)
+--------------------------------------------------------------------------------
+The clean-room Wii libretro host (`scanline-retro-host`), including its 240p
+NTSC GX video driver, PNG bezel overlay loader, libogc AI DMA audio driver,
+zlib ZIP ROM extractor, Wii/Classic/GameCube/IOS58 USB gamepad driver, Scanline
+240p pause overlay (`scanline.h`), crash auto-logger, and return-to-Scanline
+loader, is licensed under the MIT License. See `LICENSE`.
+
+--------------------------------------------------------------------------------
+2. LINKED CORES
+--------------------------------------------------------------------------------
+- Stella 2014 (libretro/stella2014-libretro @ 7d1361e): GNU GPL Version 2.
+  See `STELLA2014_LICENSE.txt` and `gpl-2.0.txt`.
+- blueMSX (libretro/blueMSX-libretro @ 75de53a): blueMSX license and component
+  notices (including V9938 MSX emulator permission and YM sound chips).
+  See `BLUEMSX_LICENSE.txt`.
+- Genesis Plus GX (libretro/Genesis-Plus-GX, compiled with USE_DYNAMIC_ALLOC
+  for MEM1 safety): Genesis Plus GX Non-Commercial License with attribution,
+  disclaimer, and complete corresponding source.
+  See `GENPLUSGX_LICENSE.txt`.
+
+--------------------------------------------------------------------------------
+3. DEVKITPPC / LIBOGC / WIIUSE / LIBFAT / LIBPNG / ZLIB / NEWLIB
+--------------------------------------------------------------------------------
+- libogc 3.2.1, libfat, libpng, zlib, newlib: zlib / BSD-style permissive licenses.
+- wiiuse (bundled in devkitPro libogc): GNU GPLv3 with Section 18 Independent
+  Module Exception.
+- GCC Runtime Libraries (libgcc, libstdc++): GPLv3 + GCC Runtime Library
+  Exception 3.1.
+- Embedded UI assets (`font8x8_basic.h`, `sl_sfx_data.h`): Public Domain / CC0 1.0.

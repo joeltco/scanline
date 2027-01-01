@@ -1,8 +1,8 @@
-Scanline 2.4.2 for Wii
+Scanline 2.4.3 for Wii
 
 Quick start
 
-Download only Scanline-2.4.2-SD.zip from the release's Assets list.
+Download only Scanline-2.4.3-SD.zip from the release's Assets list.
 Skip GitHub's Source code (zip/tar.gz), the green Code button, the source
 ZIP and individual update files. The SD ZIP has everything for the menu.
 
@@ -49,7 +49,7 @@ Games > WiiWare 240p supports these US base channels only.
 
 Each needs the matching revision installed on this Wii with its ticket
 and working IOS251 with Xbox fakemote. Scanline's clean-room GPLv2
-helper is bundled right in Scanline-2.4.2-SD.zip at
+helper is bundled right in Scanline-2.4.3-SD.zip at
 sd:/apps/menu240/gecko-boot.dol (SHA-256:
 538a5bb5a09d250527a1cfa032c59568f6558448e2f523d793be53504e060210) so
 WiiWare 240p GCT launching works out of the box. No games, NAND or IOS
@@ -73,31 +73,15 @@ appearing in the list means its entry file was found. It can still need
 a program or additional data. Use compatible Wii ports with 240p output
 and filtering off. Generic builds may lack the pause menu or return path.
 
-Open System > Download Missing Engines on your Wii to install missing
-Wii emulator engines directly over HTTPS (BearSSL TLS 1.2):
-- Our 17 custom cleared builds (including EDuke32, NBlood, and VoidSW on
-  Scanline's clean-room MIT Wii host with zero RetroArch code) download
-  from public GitHub release assets (joeltco/scanline) with exact SHA-256
-  verification and custom pause/return controls.
-- Upstream Arcade, TATE Arcade, MSX/MSX2, SMS/Game Gear, and Atari 2600
-  cores download directly from buildbot.libretro.com (.dol.zip), are safely
-  extracted and DOL-header verified, receive all Scanline 240p/deflicker-off
-  and TATE configs automatically, and use stock RetroArch Wii controls.
-- Any unavailable upstream buildbot core (e.g. MAME2003+ when absent from
-  Wii nightlies) is cleanly skipped on HTTP 404.
-Existing files are never overwritten. Players supply only their own games
-and BIOS.
-
-Already have the matching Scanline programs on a personal SD backup?
-On a computer with Python 3.10 or later, open apps/menu240/scripts on the
-fresh card and run this command with the two paths changed to your own.
-
-    python3 import_ports.py "/path/to/backup" "/path/to/new/card"
-
-It recognizes 31 emulator and port builds and the optional Gecko helper
-by SHA-256. It copies only matching programs to empty destinations.
-It skips unknown builds and existing files. It never copies games, saves,
-settings or firmware. Keep your backup. Only use programs you may use.
+In System > Download Missing Engines, press Right to review all missing
+engines and recognized repairs, then confirm once. Scanline checks all 31
+SHA-256 hashes, copies exact sibling matches locally on SD, and downloads
+the rest from signed GitHub release v2.4.3 with zero rotating buildbot
+nightlies. Recognized legacy or broken v2.4.1/v2.4.2 downloads are marked
+REPAIR and preserved with a .previous suffix after verification. Unknown
+files are never overwritten. Existing settings are preserved, and new
+blueMSX profiles select MSX or MSX2 at 60 Hz automatically.
+For player-supplied BIOS files see FOLDERS.txt.
 
 For DOS / PC FPS, place programs in apps/retroarch-pcfps. Each filename
 is the engine name below followed by _libretro_wii.dol. For example,
@@ -228,7 +212,7 @@ If something looks wrong
 
 - Missing icon or app? Check the SD card is selected in Homebrew Channel.
   Look for apps/menu240/boot.dol directly on the card. Move the inner
-  menu240 folder out of any Scanline-2.4.2-SD or apps/apps wrapper.
+  menu240 folder out of any Scanline-2.4.3-SD or apps/apps wrapper.
   A ZIP left unopened on the card cannot launch.
 - Menu fails to load? Keep boot.dol, factory.dol and factory.sig together
   from one release. Restore the matching set from backup if needed.

@@ -45,7 +45,8 @@ by_path = {}
 by_sha = {}
 by_core_dol = {}
 by_core_zip = {}
-manifest = generate()
+assert generate().count(", NULL},") == 31
+manifest = generate(zip_fixture=True)
 for p, name, orig_size in rows:
     core = buildbot_core(p)
     dol = make_valid_dol(bytes.fromhex(PORTS[p]), 131072)
@@ -74,6 +75,7 @@ bb_faults = iter([
     'traversal', 'traversal', 'traversal',
     'wrongname', 'wrongname', 'wrongname',
     'baddol', 'baddol', 'baddol',
+    'oversize_bss', 'oversize_bss', 'oversize_bss',
 ])
 
 bb_downloads = 0
@@ -87,7 +89,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         global bb_downloads
-        gh_prefix = '/joeltco/scanline/releases/download/v2.4.2/'
+        gh_prefix = '/joeltco/scanline/releases/download/v2.4.3/'
         bb_prefix = '/nightly/nintendo/wii/latest/'
 
         if self.path.startswith(gh_prefix) and self.path.endswith('.dol'):
@@ -144,6 +146,11 @@ class Handler(BaseHTTPRequestHandler):
                 payload = make_zip([('../evil.dol', by_core_dol[core])])
             elif fault == 'wrongname':
                 payload = make_zip([('other_libretro_wii.dol', by_core_dol[core])])
+            elif fault == 'oversize_bss':
+                bad = bytearray(by_core_dol[core])
+                # Observed in the Wii Genesis Plus GX nightly. BSS ends beyond MEM1.
+                struct.pack_into('>II', bad, 0xD8, 0x80c50b40, 0x013a5b80)
+                payload = make_zip([(core, bytes(bad))])
             elif fault == 'baddol':
                 bad = bytearray(by_core_dol[core])
                 # Zero out DOL entry point -> must be rejected!
@@ -176,7 +183,15 @@ with TemporaryDirectory() as tmp:
         (sd / name).parent.mkdir(parents=True, exist_ok=True)
         (sd / name).write_bytes(b'user-protected-data')
     (work / 'engine_list.inc').write_text(manifest)
-    (work / 'engines.c').write_bytes(Path('source/engines.c').read_bytes())
+    # Map just the EDuke32 legacy pair onto two synthetic fixture payloads.
+    implementation = Path('source/engines.c').read_text()
+    path = rows[1][0]
+    assert rows[1][1] == 'EDUKE32'
+    implementation = implementation.replace(PORTS[path], sha256(by_path[path]).hexdigest())
+    implementation = implementation.replace(
+        '55aca4c8648f0fc8d8c8542fdee36f1ef2e8d3faf346e5fe2c9b4134917258ae',
+        sha256(b'old-engine').hexdigest())
+    (work / 'engines.c').write_text(implementation)
 
     def run(*cmd):
         subprocess.run(cmd, cwd=work, check=True, timeout=150)
@@ -209,8 +224,8 @@ with TemporaryDirectory() as tmp:
             assert next(bb_faults, 'DONE') == 'DONE'
             # Every buildbot destination downloaded once during loop (step 7 installs without
             # UI sibling propagation, then step 8 removes 6 siblings and copies all 6 offline
-            # with zero extra HTTP requests -> total == 5 buildbot cores: STELLA2014, MSX, MSX2, GAMEGEAR, SMS).
-            assert bb_downloads == 5, f'expected 5 buildbot fetches (0 during offline peer copy), got {bb_downloads}'
+            # with zero extra HTTP requests -> total == 3 buildbot downloads: STELLA2014, MSX, MSX2).
+            assert bb_downloads == 3, f'expected 3 buildbot fetches (0 during offline peer copy), got {bb_downloads}'
             for p, expected in by_path.items():
                 assert (sd / p).read_bytes() == expected, p
             assert all((sd / p).read_bytes() == b'user-protected-data' for p in protected)
@@ -261,7 +276,7 @@ int main(void) {
     br_sslio_context io;
     br_sslio_init(&io, &sc.eng, rcb, NULL, wcb, NULL);
     const char *req = "HEAD /nightly/nintendo/wii/latest/stella2014_libretro_wii.dol.zip HTTP/1.1\r\n"
-                      "Host: buildbot.libretro.com\r\nUser-Agent: Scanline/2.4.2\r\n"
+                      "Host: buildbot.libretro.com\r\nUser-Agent: Scanline/2.4.3\r\n"
                       "Accept-Encoding: identity\r\nConnection: close\r\n\r\n";
     if (br_sslio_write_all(&io, req, strlen(req)) < 0 || br_sslio_flush(&io) < 0) {
         fprintf(stderr, "BearSSL TLS error: %d\n", br_ssl_engine_last_error(&sc.eng));

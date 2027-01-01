@@ -28,7 +28,7 @@ files = {
     'LICENSE': 'LICENSE',
 }
 files.update({str(p): str(p) for p in Path('notices').iterdir()})
-with zipfile.ZipFile('dist/Scanline-2.4.2-SD.zip') as z:
+with zipfile.ZipFile('dist/Scanline-2.4.3-SD.zip') as z:
     assert sorted(z.namelist()) == sorted([app + k for k in files] + [f"codes/{t}.gct" for t in targets] + list(defaults()) + [d+"/" for d in folders()])
     for name, data in defaults().items():
         assert z.read(name) == data
@@ -69,7 +69,7 @@ with zipfile.ZipFile('dist/Scanline-2.4.2-SD.zip') as z:
     for name, path in files.items():
         assert z.read(app + name) == Path(path).read_bytes(), name
     meta = ET.fromstring(z.read(app + 'meta.xml'))
-    assert meta.findtext('name') == 'Scanline' and meta.findtext('version') == '2.4.2'
+    assert meta.findtext('name') == 'Scanline' and meta.findtext('version') == '2.4.3'
     icon = z.read(app + 'icon.png')
     assert icon.startswith(b'\x89PNG\r\n\x1a\n')
     assert struct.unpack('>II', icon[16:24]) == (128, 48)
@@ -79,7 +79,7 @@ with zipfile.ZipFile('dist/Scanline-2.4.2-SD.zip') as z:
         assert z.read(f"codes/{t}.gct") == data and dol.count(data) == 1
     sig = z.read(app + 'factory.sig')
     assert len(sig) == 160
-    assert sig[:48] == struct.pack('>8sII32s', b'SCAN240A', 20402, len(dol),
+    assert sig[:48] == struct.pack('>8sII32s', b'SCAN240A', 20403, len(dol),
                                    hashlib.sha256(dol).digest())
     key = serialization.load_pem_public_key(Path('release.pub').read_bytes())
     signature = utils.encode_dss_signature(int.from_bytes(sig[96:128], 'big'),
@@ -90,7 +90,7 @@ print('SD layout, strict 240p/deflicker-off configs, metadata, packaged files an
 # Exercise the layout a user actually extracts, including exact root paths.
 from tempfile import TemporaryDirectory
 with TemporaryDirectory() as tmp:
-    with zipfile.ZipFile('dist/Scanline-2.4.2-SD.zip') as z:
+    with zipfile.ZipFile('dist/Scanline-2.4.3-SD.zip') as z:
         z.extractall(tmp)
     root = Path(tmp)
     for t in targets:
@@ -99,7 +99,7 @@ with TemporaryDirectory() as tmp:
     gecko_sha = '538a5bb5a09d250527a1cfa032c59568f6558448e2f523d793be53504e060210'
     assert hashlib.sha256((root/app/'gecko-boot.dol').read_bytes()).hexdigest() == gecko_sha
     assert bytes.fromhex(gecko_sha) in dol
-with zipfile.ZipFile('dist/Scanline-2.4.2-source.zip') as z:
+with zipfile.ZipFile('dist/Scanline-2.4.3-source.zip') as z:
     names = Path('scripts/inputs.txt').read_text().splitlines()
     assert z.namelist() == ['scanline/'+n for n in names]
     for n in names:
@@ -112,13 +112,20 @@ from check_bios import detected, locations
 with TemporaryDirectory() as work:
     base = Path(work)
     root = base/'sd:'
-    with zipfile.ZipFile('dist/Scanline-2.4.2-SD.zip') as archive:
+    with zipfile.ZipFile('dist/Scanline-2.4.3-SD.zip') as archive:
         archive.extractall(root)
         dirs = {i.filename[:-1] for i in archive.infolist() if i.is_dir()}
         assert all(str(parent) in dirs for name in archive.namelist()
                    for parent in Path(name).parents if str(parent) != ".")
         assert all((root/d).is_dir() and ('sd:/'+d+'\0').encode() in dol for d in dirs)
-        assert all(p.suffix in {'.cfg','.m3u','.txt','.opt','.rmp','.wav'} for p in map(Path,defaults()))
+        overlays = {
+            'menu240/gamegear/overlays/gamegear-1702.png',
+            'menu240/ngp/overlays/ngp-1702.png',
+            'menu240/lynx/overlays/super-lynx.png',
+            'menu240/wsc/overlays/wsc-1702.png',
+        }
+        assert {p for p in defaults() if Path(p).suffix not in
+                {'.cfg','.m3u','.txt','.opt','.rmp','.wav'}} == overlays
     exe = base/'layout'
     subprocess.run(['cc','-Wall','-Werror','tests/layout.c','source/launch.c','-o',exe], check=True)
     def run(*args):
@@ -186,7 +193,7 @@ assert Path('notices/Engines').read_text().splitlines()[-31:] == [
 assert all((f'sd:/{p}\0').encode() in dol and PORTS[p].encode() in dol for p,_,_ in rows)
 assert len({PORTS[p] for p,_,_ in rows}) == 25
 assert b'engines.txt' not in dol and b'scanline-v1.idx' not in dol
-assert b'https://github.com/%s/releases/download/v2.4.2/%s' in dol
+assert b'https://github.com/%s/releases/download/v2.4.3/%s' in dol
 assert b'https://buildbot.libretro.com/nightly/nintendo/wii/latest/%s.zip' in dol
 assert all((core + '\0').encode() in dol for core in BUILDBOT_CORES)
 assert b'https://ff3mmo.com/scanline' in dol

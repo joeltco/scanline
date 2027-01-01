@@ -1,4 +1,5 @@
 #include "engines.h"
+#include "launch.h"
 #include "update.h"
 #include <bearssl.h>
 #include <errno.h>
@@ -36,20 +37,15 @@ static uint32_t be32(const unsigned char *p) {
          ((uint32_t)p[2] << 8) | (uint32_t)p[3];
 }
 
-static int valid_wii_addr(uint32_t a) {
-  return (a >= 0x80000000u && a < 0x81800000u) ||
-         (a >= 0x90000000u && a < 0x94000000u);
-}
-
 static int valid_dol_header(const unsigned char hdr[256], unsigned file_size) {
-  if (file_size < 256 || file_size > ENGINE_MAX_DOL_SIZE)
+  if (file_size < 256 || file_size > LOADER_BASE - APP_BASE)
     return 0;
   uint32_t entry = be32(hdr + 0xE0);
-  if (!entry || (entry & 3u) || !valid_wii_addr(entry))
+  if (!entry || (entry & 3u) || !launch_range_ok(entry, 4))
     return 0;
   uint32_t bss_addr = be32(hdr + 0xD8);
   uint32_t bss_size = be32(hdr + 0xDC);
-  if (bss_size && !valid_wii_addr(bss_addr))
+  if (bss_size && !launch_range_ok(bss_addr, bss_size))
     return 0;
   int active = 0, entry_ok = 0;
   for (int i = 0; i < 18; i++) {
@@ -60,10 +56,10 @@ static int valid_dol_header(const unsigned char hdr[256], unsigned file_size) {
       continue;
     if (off < 256 || off > file_size || sz > file_size - off)
       return 0;
-    if (!valid_wii_addr(addr))
+    if (!launch_range_ok(addr, sz))
       return 0;
     active++;
-    if (i < 7 && entry >= addr && entry - addr < sz)
+    if (i < 7 && entry >= addr && sz >= 4 && entry - addr <= sz - 4)
       entry_ok = 1;
   }
   return active > 0 && entry_ok;
@@ -86,19 +82,26 @@ static int has_free_space(uint64_t bytes) {
   return (uint64_t)fs.f_bavail * block >= bytes ? 1 : 0;
 }
 
-static int read_file(const char *path, const Engine *e, int copy,
+static int file_digest(const char *path, unsigned size, char hex[65], int copy,
                      Progress poll) {
   struct stat st;
-  if (stat(path, &st) || !S_ISREG(st.st_mode) || st.st_size != e->size)
+#ifdef HW_RVL
+  int err = stat(path, &st);
+#else
+  int err = lstat(path, &st);
+#endif
+  if (err || !S_ISREG(st.st_mode) || st.st_size < 1 ||
+      st.st_size > ENGINE_MAX_DOL_SIZE || (size && st.st_size != size))
     return 0;
+  size = st.st_size;
   FILE *f = fopen(path, "rb");
   if (!f)
     return 0;
   br_sha256_context c;
   br_sha256_init(&c);
   unsigned n = 0;
-  while (n < e->size && !poll(copy ? n : 0)) {
-    unsigned len = e->size - n < sizeof buf ? e->size - n : sizeof buf;
+  while (n < size && !poll(copy ? n : 0)) {
+    unsigned len = size - n < sizeof buf ? size - n : sizeof buf;
     if (fread(buf, 1, len, f) != len)
       break;
     br_sha256_update(&c, buf, len);
@@ -106,15 +109,20 @@ static int read_file(const char *path, const Engine *e, int copy,
       break;
     n += len;
   }
-  int ok = n == e->size && fgetc(f) == EOF && !ferror(f);
+  int ok = n == size && fgetc(f) == EOF && !ferror(f);
   if (fclose(f) || !ok)
     return 0;
   unsigned char hash[32];
-  char hex[65];
+
   br_sha256_out(&c, hash);
   for (int i = 0; i < 32; i++)
     sprintf(hex + 2 * i, "%02x", hash[i]);
-  return !strcmp(hex, e->sha);
+  return 1;
+}
+
+static int read_file(const char *path, const Engine *e, int copy, Progress poll) {
+  char hex[65];
+  return file_digest(path, e->size, hex, copy, poll) && !strcmp(hex, e->sha);
 }
 
 static int valid_dol_file(const char *path, unsigned *out_size,
@@ -427,14 +435,76 @@ static int extract_zip_dol(const char *zip_path, const char *expected_name,
   return EXTRACT_OK;
 }
 
+// Limit replacement to observed public/legacy builds at their original destinations.
+static const char *legacy_hash(const Engine *e, const char *digest) {
+  static const struct { const char *target, *old; } known[] = {
+    /* EDuke32 MIT-host repairs old Dec 29 RetroArch build */
+    {"ceeea772a10de7fc8d2509ee749ebdbd88116ed33c46acf25210e84eac1c97fc",
+     "55aca4c8648f0fc8d8c8542fdee36f1ef2e8d3faf346e5fe2c9b4134917258ae"},
+    /* NBlood MIT-host repairs old Dec 29 RetroArch build */
+    {"8dcc95c22e5a1ebea61f87fb0ab6b0b44371c6468b9d7a7c1cb5142b8b2e03e0",
+     "8e5d2082fd3f13395a0fd0e568c55d9953f2e112654ac74b8500eda2490facd9"},
+    /* VoidSW MIT-host repairs old Dec 29 RetroArch build */
+    {"c9429c1d21c9de668b68d02a127e9c9d21df385247fe95812a7f5110034992a1",
+     "0c1d4b5474312026ff4af3b367b3c723e68e9d6ae105d3860d140847ef37e77b"},
+    /* Stella2014 MIT-host repairs Dec 22 RetroArch & Libretro buildbot nightlies/stable */
+    {"b76492f522352102fd072d1d10d8711afb09d7cb2130121118aa35c0848c127d",
+     "a68d34c9bbf77d2ca5e30a6de49cf5592ed3101771002a9d89d0e99ccb8f70f9"},
+    {"b76492f522352102fd072d1d10d8711afb09d7cb2130121118aa35c0848c127d",
+     "2ac9ed462f5ffc99573177cb83a62e60bade4aedd4965ca0eeb706cc204ce651"},
+    {"b76492f522352102fd072d1d10d8711afb09d7cb2130121118aa35c0848c127d",
+     "42e0febd8f3c748d85b430c96cd161a27876a3d3d37f5cb06ca3d515bb0cd49d"},
+    {"b76492f522352102fd072d1d10d8711afb09d7cb2130121118aa35c0848c127d",
+     "f65d3ce50e3991d0b6eb78bf4c4c12a52cd61f2d15774baa34b46ce41eff1f26"},
+    {"b76492f522352102fd072d1d10d8711afb09d7cb2130121118aa35c0848c127d",
+     "04aa7dc6404080b556f77d4c68663e31f2225d22ca6b582c71ad7ae848911a7a"},
+    /* blueMSX MIT-host repairs Dec 22 RetroArch & Libretro buildbot nightlies/stable */
+    {"cfe3b18da3b4593e3ab812a1f3805e9c27a6d749316f975aa0f5de3fa79ac4ab",
+     "da29cb5ca63a62a5a33d5764b66fb8411a7ac28bfe9fb50b29fa76c6b3a8bfdd"},
+    {"cfe3b18da3b4593e3ab812a1f3805e9c27a6d749316f975aa0f5de3fa79ac4ab",
+     "20b40c542e9de25ba563f68b7717d65d02bcfbed0a7ed22bb1e8acdbfc63e6e0"},
+    {"cfe3b18da3b4593e3ab812a1f3805e9c27a6d749316f975aa0f5de3fa79ac4ab",
+     "746b679e678bd103c47043dd22d9bb494d5451b28cbbea4773dbb6339a47297b"},
+    {"cfe3b18da3b4593e3ab812a1f3805e9c27a6d749316f975aa0f5de3fa79ac4ab",
+     "7328064ca8cc77afc33d76c220b1ad44030bbc1d509c32773f67846662479a93"},
+    {"cfe3b18da3b4593e3ab812a1f3805e9c27a6d749316f975aa0f5de3fa79ac4ab",
+     "7ff6f52b7e33cb9d5c798b741ad8a332a1b7e2841ed3cd1f13c401397214a6e9"},
+    /* Genesis Plus GX MIT-host repairs Dec 22 RetroArch & MEM1-overflowing buildbot nightlies */
+    {"bb5bc943e71a42ea3c8715305b187620a18244a3dd5f0b059cb3e94fe4f7a02b",
+     "c9562e148c24ba3ec838e3d6ac9160b46dffedd7451484ab0b86d5aa0f8fb5ad"},
+    {"bb5bc943e71a42ea3c8715305b187620a18244a3dd5f0b059cb3e94fe4f7a02b",
+     "2bfa2088fb16b877be2e098f981d6175293938410aa8acba52391bc71d022b73"},
+    {"bb5bc943e71a42ea3c8715305b187620a18244a3dd5f0b059cb3e94fe4f7a02b",
+     "2c3fd78d96d981587b9231f293f41073d7c95d14d741808615b2f343e8f8175a"},
+    {"bb5bc943e71a42ea3c8715305b187620a18244a3dd5f0b059cb3e94fe4f7a02b",
+     "b150d40b4e86b105d6bd1c730ac5813db3b82215cf055bf97a8ce6fbe96f57c2"},
+    {"bb5bc943e71a42ea3c8715305b187620a18244a3dd5f0b059cb3e94fe4f7a02b",
+     "c0135b17173163565f104a7b7da29a9fdb8065c22326650cd223675fd1891764"},
+  };
+  for (unsigned k = 0; k < sizeof known / sizeof *known; ++k)
+    if (!strcmp(e->sha, known[k].target) && !strcmp(digest, known[k].old))
+      return known[k].old;
+  return NULL;
+}
+
 int engine_scan(EngineScan *s, Progress poll) {
   memset(s, 0, sizeof *s);
   int count = 0;
   for (int i = 0; i < ENGINE_COUNT; i++) {
     const Engine *e = engines + i;
     s->peer[i] = -2;
-    if (!missing(e->path))
-      continue;
+    if (!missing(e->path)) {
+      char digest[65];
+      int ok = file_digest(e->path, 0, digest, 0, poll);
+      if (poll(0))
+        return -1;
+      if (ok && !strcmp(digest, e->sha))
+        continue;
+      if (!ok || !(s->legacy[i] = legacy_hash(e, digest))) {
+        s->unknown++;
+        continue;
+      }
+    }
     count++;
     s->peer[i] = -1;
     for (int j = 0; j < ENGINE_COUNT; j++) {
@@ -491,7 +561,29 @@ static int open_temp(const char *dir, unsigned i, char *tmp, size_t cap) {
   return -1;
 }
 
-static const char *commit_temp(const char *tmp, const char *dest) {
+static const char *commit_temp(const char *tmp, const char *dest,
+                               const char *legacy, Progress poll) {
+  if (legacy) {
+    char digest[65], previous[160];
+    snprintf(previous, sizeof previous, "%s.previous", dest);
+    if (!file_digest(dest, 0, digest, 0, poll) || poll(0) ||
+        strcmp(digest, legacy) || !missing(previous)) {
+      unlink(tmp);
+      return poll(0) ? "CANCELLED" : "KEPT EXISTING";
+    }
+    // FatFs cannot replace an occupied path. Keep the old DOL recoverable.
+    if (rename(dest, previous)) {
+      unlink(tmp);
+      return "SD RENAME FAILED";
+    }
+    if (!missing(dest) || rename(tmp, dest)) {
+      unlink(tmp);
+      if (!missing(dest) || rename(previous, dest))
+        return "CHECK .PREVIOUS";
+      return "SD RENAME FAILED";
+    }
+    return NULL;
+  }
   if (!missing(dest)) {
     unlink(tmp);
     return "KEPT EXISTING";
@@ -515,6 +607,7 @@ const char *engine_install(EngineScan *s, unsigned i, Progress poll) {
     return "KEPT EXISTING";
   const Engine *e = engines + i;
   int peer = s->peer[i];
+  const char *legacy = s->legacy[i];
   if (poll(0))
     return "CANCELLED";
   uint64_t need = (uint64_t)e->size + 262144u;
@@ -530,7 +623,7 @@ const char *engine_install(EngineScan *s, unsigned i, Progress poll) {
   *strrchr(dir, '/') = 0;
   if (!ensure_dir("sd:/apps") || !ensure_dir(dir))
     return "CHECK SD FOLDER";
-  if (!missing(e->path))
+  if (!legacy && !missing(e->path))
     return "KEPT EXISTING";
 
   if (peer >= 0) {
@@ -571,7 +664,7 @@ const char *engine_install(EngineScan *s, unsigned i, Progress poll) {
       unlink(tmp);
       return "BAD FILE OR HASH";
     }
-    return commit_temp(tmp, e->path);
+    return commit_temp(tmp, e->path, legacy, poll);
   }
 
   if (e->buildbot) {
@@ -579,7 +672,7 @@ const char *engine_install(EngineScan *s, unsigned i, Progress poll) {
     for (int attempt = 0; attempt < ENGINE_MAX_RETRIES; attempt++) {
       if (poll(0))
         return "CANCELLED";
-      if (!missing(e->path))
+      if (!legacy && !missing(e->path))
         return "KEPT EXISTING";
       fd = open_temp(dir, i, tmp, sizeof tmp);
       if (fd < 0)
@@ -638,7 +731,7 @@ const char *engine_install(EngineScan *s, unsigned i, Progress poll) {
         if (ex == EXTRACT_OK &&
             valid_dol_file(dtmp, &verify_size, verify_hash, 0, poll) &&
             verify_size == dol_size && !memcmp(verify_hash, dol_hash, 32))
-          return commit_temp(dtmp, e->path);
+          return commit_temp(dtmp, e->path, legacy, poll);
         unlink(dtmp);
         error = "BAD ZIP OR DOL";
       }
@@ -655,7 +748,7 @@ const char *engine_install(EngineScan *s, unsigned i, Progress poll) {
   for (int attempt = 0; attempt < ENGINE_MAX_RETRIES; attempt++) {
     if (poll(0))
       return "CANCELLED";
-    if (!missing(e->path))
+    if (!legacy && !missing(e->path))
       return "KEPT EXISTING";
     fd = open_temp(dir, i, tmp, sizeof tmp);
     if (fd < 0)
@@ -681,7 +774,7 @@ const char *engine_install(EngineScan *s, unsigned i, Progress poll) {
     }
     if (rc == ENGINE_FETCH_OK && done == e->size &&
         read_file(tmp, e, 0, poll))
-      return commit_temp(tmp, e->path);
+      return commit_temp(tmp, e->path, legacy, poll);
     // Clean rollback of partial or corrupted temp file before any retry.
     unlink(tmp);
     error = (rc == ENGINE_FETCH_OK && done == e->size) ? "BAD FILE OR HASH"

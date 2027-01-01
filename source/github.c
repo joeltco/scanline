@@ -22,7 +22,6 @@ enum { MODE_GITHUB = 0, MODE_ARTWORK = 1, MODE_BUILDBOT = 2 };
 static const char *const buildbot_allowlist[] = {
     "stella2014_libretro_wii.dol",
     "bluemsx_libretro_wii.dol",
-    "genesis_plus_gx_libretro_wii.dol",
 };
 
 static int allowed_buildbot_core(const char *core_dol) {

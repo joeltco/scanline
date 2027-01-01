@@ -37,6 +37,13 @@ int main(void) {
                                &out_sz, noop_sink, progress) ==
          ENGINE_FETCH_FAIL);
 
+  // Both Sega destinations require the same pinned image, even for SD copies.
+  assert(!engines[21].buildbot && !engines[27].buildbot);
+  assert(!strcmp(engines[21].sha, engines[27].sha));
+  assert(engine_fetch_buildbot("genesis_plus_gx_libretro_wii.dol",
+                               ENGINE_MAX_ZIP_SIZE, &out_sz, noop_sink,
+                               progress) == ENGINE_FETCH_FAIL);
+
   // 1. GitHub 404 NOT PUBLISHED returns immediately without retrying.
   assert(!strcmp(engine_install(&s, 0, progress), "NOT PUBLISHED"));
   assert(access(engines[0].path, F_OK));
@@ -76,6 +83,9 @@ int main(void) {
   // 6e. 3x valid ZIP containing corrupt Wii DOL header -> BAD ZIP OR DOL with rollback.
   assert(!strcmp(engine_install(&s, 9, progress), "BAD ZIP OR DOL"));
   assert(access(engines[9].path, F_OK));
+  // Reject a BSS that starts inside MEM1 and extends beyond it before commit.
+  assert(!strcmp(engine_install(&s, 9, progress), "BAD ZIP OR DOL"));
+  assert(access(engines[9].path, F_OK));
   // 6f. Valid deflated .dol.zip with valid Wii DOL header succeeds & keeps existing.
   assert(!engine_install(&s, 9, progress));
   assert(!strcmp(engine_install(&s, 9, progress), "KEPT EXISTING"));
@@ -93,6 +103,15 @@ int main(void) {
   }
   assert(!engine_scan(&s, progress));
 
+  // A different but structurally valid DOL must never be propagated to SMS.
+  assert(!unlink(engines[27].path));
+  assert(!rename(engines[21].path, "saved-gg"));
+  assert(!link(engines[9].path, engines[21].path));
+  assert(engine_scan(&s, progress) == 1 && s.peer[27] == -1);
+  assert(!rename("saved-gg", engines[21].path));
+  assert(engine_scan(&s, progress) == 1 && s.peer[27] == 21);
+  assert(!engine_install(&s, 27, progress));
+
   // 8. Remove 6 sibling destinations (4 TATE pairs + GameGear/SMS + MSX/MSX2) and verify offline copy.
   int peers[] = {12, 13, 14, 15, 21, 23};
   for (int k = 0; k < 6; k++)
@@ -103,5 +122,28 @@ int main(void) {
     assert(!engine_install(&s, peers[k], progress));
   }
   assert(!engine_scan(&s, progress));
+  // Recognized repairs only. Refuse a changed file and preserve .previous.
+  char prior[160];
+  snprintf(prior, sizeof prior, "%s.previous", engines[1].path);
+  assert(!unlink(engines[1].path));
+  FILE *f = fopen(engines[1].path, "wb");
+  assert(f && fputs("old-engine", f) >= 0 && !fclose(f));
+  assert(engine_scan(&s, progress) == 1 && s.legacy[1]);
+  assert(!link(engines[1].path, prior));
+  assert(!strcmp(engine_install(&s, 1, progress), "KEPT EXISTING"));
+  assert(!unlink(prior));
+  assert(!rename(engines[1].path, "saved-old"));
+  assert(!link(engines[0].path, engines[1].path));
+  assert(!strcmp(engine_install(&s, 1, progress), "KEPT EXISTING"));
+  assert(engine_scan(&s, progress) == 0 && s.unknown == 1);
+  assert(!rename("saved-old", engines[1].path));
+  assert(engine_scan(&s, progress) == 1 && s.legacy[1]);
+  assert(!engine_install(&s, 1, progress));
+  assert(!engine_scan(&s, progress) && !s.unknown);
+  char old[16] = {0};
+  f = fopen(prior, "rb");
+  assert(f && fread(old, 1, sizeof old, f) == 10 && !fclose(f));
+  assert(!strcmp(old, "old-engine") && !unlink(prior));
+  puts("Recognized repair, unknown file, race and prior-file preservation passed");
   puts("Populated rescan, six offline sibling copies including four TATE routes passed");
 }

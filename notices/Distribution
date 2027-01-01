@@ -1,7 +1,7 @@
-Scanline 2.3.11 distribution inventory, 2026-12-30
+Scanline 2.4.3 distribution inventory, 2027-01-01
 
 Keep this directory and LICENSE with the launcher. Supply the complete
-Scanline-2.3.11-source.zip and gecko-boot-clean-src.tar.gz alongside the
+Scanline-2.4.3-source.zip and gecko-boot-clean-src.tar.gz alongside the
 binaries, including on any mirror.
 Preserve access for each version offered by the updater. The source ZIP
 contains the build scripts, public verification key, launcher and loader,
@@ -28,6 +28,7 @@ pair for modified applications.
   WiiWare 240p helper (sl_multidol + sl_gct_handler, zero legacy Gecko OS
   blobs). See Video, LICENSE, and gecko-boot-clean-src.tar.gz.
 * See Video, Ports, Engines, BUILDLIC.TXT, Scanline-FPS-Host,
-  MAME_2003_PLUS_LICENSE.md, and Scanline-MAME-Host for the patch lists,
-  clean-room MIT Build-FPS and MAME2003+ host terms, and excluded external
+  MAME_2003_PLUS_LICENSE.md, Scanline-MAME-Host, Scanline-Retro-Host,
+  STELLA2014_LICENSE.txt, BLUEMSX_LICENSE.txt, and GENPLUSGX_LICENSE.txt
+  for the patch lists, clean-room MIT host terms, and excluded external
   programs. Never add a populated SD snapshot to these archives.

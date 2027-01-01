@@ -47,11 +47,17 @@ if __name__=='__main__':
         print('static const char *const fps_dirs[] = {',file=out)
         for d in dirs:
             print(json.dumps('sd:/'+d)+',',file=out)
-        print('};\nstatic const struct { const char *path, *text; } fps_defaults[] = {',file=out)
+        print('};\nstatic const struct { const char *path, *data; size_t size; } fps_defaults[] = {',file=out)
         for name,data in entries.items():
             if name.endswith('.wav'):
                 continue
-            print('{'+json.dumps('sd:/'+name)+','+json.dumps(data.decode('ascii'))+'},',file=out)
+            if name.endswith('.png'):
+                # C string escapes keep embedded NUL bytes in the bezel artwork.
+                literal = '\n'.join('"' + ''.join(f'\\x{v:02x}' for v in data[i:i+32]) + '"'
+                                    for i in range(0, len(data), 32))
+            else:
+                literal = json.dumps(data.decode('ascii'))
+            print('{' + json.dumps('sd:/'+name) + ',' + literal + ',' + str(len(data)) + '},', file=out)
         print('};\nstatic const struct { const char *path, *title; } catalog[] = {',file=out)
         for path,title in rows:
             print('{'+json.dumps(path)+','+json.dumps(title)+'},',file=out)

@@ -80,10 +80,10 @@ All screenshots below are direct 240p captures (integer 2× nearest-neighbor for
 - **Scanline Online Netplay (NES, SNES, Genesis, Arcade + TATE)**: Browse live rooms, host directly from any game with **locked-game PLAY ONLINE setup** (no re-picking your ROM), join via 4-character room code, and verify matching ROMs by SHA-256 across 8 netplay-enabled Wii emulator DOLs.
 - **Rotated 90° TATE Mode**: Dedicated vertical portrait UI (`240×320`) for TATE-only online lobbies, waiting rooms, and vertical arcade shmups on rotated CRTs.
 - **`.ips` / `.bps` Mod Picker (Offline & Online)**: Keep clean base ROMs and drop `.ips` or `.bps` translations and ROM hacks into `sd:/patches/<system>/`. Scanline soft-patches in RAM without touching your original ROMs, and supports modded online lobbies.
-- **31 Auto-Installing Engines on Wii**: Open **System → Download Missing Engines** to fetch and verify 26 Scanline custom engine destinations (22 unique SHA-256 pinned DOLs, including 8 netplay builds and clean-room MIT/BSD Build-FPS engines) plus upstream Libretro Buildbot Wii cores over BearSSL TLS 1.2.
+- **31/31 Pinned Engines on Wii**: Open **System → Download Missing Engines** to fetch and SHA-256 verify all 31 engine destinations (25 unique MEM1-safe DOLs, including 8 netplay builds and clean-room MIT-host builds for EDuke32, NBlood, VoidSW, MAME 2003-Plus, Stella 2014, blueMSX, and Genesis Plus GX SMS/Game Gear) directly from signed GitHub release `v2.4.3` over BearSSL TLS 1.2 with zero rotating nightly dependencies.
 - **Automatic Signed Updates with Trial Rollback**: Non-blocking P-256 cryptographically signed updates directly from `joeltco/scanline` over TLS 1.2, with automatic fallback to the last working signed build if a trial update is not confirmed.
 - **Universal IOS58 Controller Support**: Works with Wii Remote, Classic Controller, GameCube Controller, and standard USB gamepads via IOS58.
-- **Standalone Homebrew Channel App — Zero NAND Writes**: Extract `Scanline-2.4.2-SD.zip` to a FAT32 SD card and launch from Homebrew Channel. No cIOS install, no channel install, and no NAND modifications required.
+- **Standalone Homebrew Channel App — Zero NAND Writes**: Extract `Scanline-2.4.3-SD.zip` to a FAT32 SD card and launch from Homebrew Channel. No cIOS install, no channel install, and no NAND modifications required.
 - **Fast Unlimited ROM Scanning**: Scans thousands of ROMs cleanly across all systems with lazy on-demand SHA-256 indexing.
 
 ---
@@ -102,7 +102,7 @@ All screenshots below are direct 240p captures (integer 2× nearest-neighbor for
 
 ## Quick start
 
-**Download only `Scanline-2.4.2-SD.zip`** from the [Latest Release Assets list](https://github.com/joeltco/scanline/releases/latest).
+**Download only `Scanline-2.4.3-SD.zip`** from the [Latest Release Assets list](https://github.com/joeltco/scanline/releases/latest).
 Skip GitHub's Source code (zip/tar.gz), the green Code button, the source
 ZIP and individual update files. The SD ZIP has everything for the menu.
 
@@ -149,7 +149,7 @@ The menu works offline. No settings file or channel installation is needed.
 
 Each needs the matching revision installed on this Wii with its ticket
 and working IOS251 with Xbox fakemote. Scanline's clean-room GPLv2
-helper is bundled right in `Scanline-2.4.2-SD.zip` at
+helper is bundled right in `Scanline-2.4.3-SD.zip` at
 `sd:/apps/menu240/gecko-boot.dol` (SHA-256:
 `538a5bb5a09d250527a1cfa032c59568f6558448e2f523d793be53504e060210`) so
 WiiWare 240p GCT launching works out of the box. No games, NAND or IOS
@@ -173,26 +173,24 @@ appearing in the list means its entry file was found. It can still need
 a program or additional data. Use compatible Wii ports with 240p output
 and filtering off. Generic builds may lack the pause menu or return path.
 
-## Download Missing Engines (GitHub HTTPS + Libretro Buildbot)
+## Download Missing Engines (31/31 Pinned GitHub HTTPS)
 
 Open **System > Download Missing Engines** on your Wii to automatically
-download and verify Wii emulator engines over strict BearSSL TLS 1.2:
-- **26 custom Scanline destinations (22 unique DOLs)** (including netplay-enabled
-  **FCEUGX**, **SNES9XGX**, **GenPlusGX**, all 5 clean-room MIT **Arcade + TATE**
-  netplay DOLs with exact 1:1 224-in-240 centering, and clean-room MIT/BSD Build-FPS
-  builds **EDuke32**, **NBlood**, and **VoidSW** with zero RetroArch code and zero
-  `nblood.pk3`) download from public GitHub release assets
-  (`https://github.com/joeltco/scanline/releases/download/v2.4.2/<sha256>.dol`)
-  with exact SHA-256 pinning and Scanline's custom pause/return controls.
-- **Upstream RetroArch cores** (MSX/MSX2, SMS/Game Gear, and Atari 2600) download
-  directly at runtime from `https://buildbot.libretro.com/nightly/nintendo/wii/latest/*.dol.zip`,
-  are safely extracted with ZIP path/size/CRC-32 and Wii DOL header checks,
-  receive all Scanline 240p/deflicker-off configs automatically, and use
-  stock RetroArch Wii controls. Sibling destinations (TATE Arcade, MSX2, SMS)
-  copy locally from SD so each core downloads only once.
-- Existing files are never overwritten, and any unavailable upstream
-  buildbot core (e.g. `mame2003_plus` when absent from Wii nightlies)
-  is cleanly skipped. Players supply only their own games and BIOS.
+download, verify, and repair all 31 Wii emulator engine destinations over
+strict BearSSL TLS 1.2:
+- **All 31/31 destinations (25 unique MEM1-safe DOLs)** — including
+  netplay-enabled **FCEUGX**, **SNES9XGX**, **GenPlusGX**, all 5 clean-room
+  MIT **Arcade + TATE** DOLs, clean-room MIT **Build-FPS** builds
+  (**EDuke32**, **NBlood**, **VoidSW**), and clean-room MIT **Retro** builds
+  (**Stella 2014**, **blueMSX** MSX/MSX2 60Hz, **Genesis Plus GX** SMS &
+  Game Gear with 1702 bezel) — download from signed GitHub release assets
+  (`https://github.com/joeltco/scanline/releases/download/v2.4.3/<sha256>.dol`)
+  with exact SHA-256 pinning, MEM1 validation, 240p deflicker-off output,
+  and Scanline's standing Exit-to-Scanline confirmation menu.
+- Sibling destinations (TATE Arcade, MSX2, SMS) copy locally from SD so
+  each engine downloads only once. Recognized legacy or broken v2.4.1/v2.4.2
+  downloads are offered as **REPAIR** and preserved as `.previous` on
+  upgrade. Unknown files, ROMs, BIOS, and saves are never overwritten.
 
 Already have the matching Scanline programs on a personal SD backup?
 On a computer with Python 3.10 or later, open `apps/menu240/scripts` on the
@@ -333,7 +331,7 @@ Never delete an existing forwarder. Removing the SD alone cannot undo this.
 
 - Missing icon or app? Check the SD card is selected in Homebrew Channel.
   Look for `apps/menu240/boot.dol` directly on the card. Move the inner
-  `menu240` folder out of any `Scanline-2.4.2-SD` or `apps/apps` wrapper.
+  `menu240` folder out of any `Scanline-2.4.3-SD` or `apps/apps` wrapper.
   A ZIP left unopened on the card cannot launch.
 - Menu fails to load? Keep `boot.dol`, `factory.dol` and `factory.sig` together
   from one release. Restore the matching set from backup if needed.

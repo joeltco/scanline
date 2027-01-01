@@ -46,7 +46,7 @@ static void engine_dialog(void) {
   int confirm = 0, refresh = 1;
   const char *status = NULL;
   const char *ok = pad_lay[4] ? "B" : "A", *back = pad_lay[4] ? "A" : "B";
-  char line[64], result[48];
+  char line[64], result[64];
   while (!power_req && !reset_req) {
     if (refresh) {
       operation = "SCANNING SD";
@@ -69,38 +69,28 @@ static void engine_dialog(void) {
     engine_frame();
     if (confirm) {
       int i = ids[pos];
-      engine_line(20, confirm == 2 ? "INSTALL ALL MISSING?" : engines[i].name,
+      engine_line(20, confirm == 2 ? "INSTALL AND REPAIR ALL?" : engines[i].name,
                   C_TEXT);
       int files = confirm == 2 ? count : 1;
+      int remote = 0, repairs = 0;
+      for (int j = 0; j < count; j++) {
+        if (confirm != 2 && j != pos)
+          continue;
+        remote += scan.peer[ids[j]] < 0;
+        repairs += scan.legacy[ids[j]] != NULL;
+      }
       snprintf(line, sizeof line, "%d FILE%s / %u KIB", files,
                files == 1 ? "" : "S",
                ((confirm == 2 ? total : engines[i].size) + 1023) / 1024);
       engine_line(45, line, C_GOLD);
-      int gh_remote = 0, bb_remote = 0;
-      for (int j = 0; j < count; j++) {
-        if ((confirm == 2 || j == pos) && scan.peer[ids[j]] < 0) {
-          if (engines[ids[j]].buildbot)
-            bb_remote++;
-          else
-            gh_remote++;
-        }
-      }
-      engine_line(69,
-                  (gh_remote && bb_remote) ? "GITHUB + LIBRETRO BUILDBOT HTTPS"
-                  : bb_remote              ? "BUILDBOT.LIBRETRO.COM HTTPS"
-                  : gh_remote              ? "PUBLIC GITHUB HTTPS"
-                                           : "VERIFIED SD COPY",
-                  C_TEXT);
-      engine_line(88,
-                  (gh_remote && bb_remote) ? "240P CFG / STOCK CTRL ON LIBR"
-                  : bb_remote              ? "240P CFG / STOCK RETROARCH CTRL"
-                                           : "SHA-256 + CONFIGS + 240P",
-                  C_GOLD);
-      engine_line(116, "EXISTING FILES KEPT", C_DIM);
+      engine_line(69, remote ? "PUBLIC GITHUB HTTPS" : "LOCAL SD COPY", C_TEXT);
+      snprintf(line, sizeof line, "REPAIR %d / KEEP .PREVIOUS", repairs);
+      engine_line(88, repairs ? line : "SHA-256 + CONFIGS + 240P", C_GOLD);
+      engine_line(116, "UNKNOWN FILES KEPT", C_DIM);
       snprintf(line, sizeof line, "%s INSTALL    %s CANCEL", ok, back);
     } else {
-      snprintf(line, sizeof line, "%d MISSING  GITHUB + LIBRETRO", count);
-      engine_line(12, count ? line : "ALL ENGINES INSTALLED", C_GOLD);
+      snprintf(line, sizeof line, "%d TO INSTALL OR REPAIR", count);
+      engine_line(12, count ? line : scan.unknown ? "UNRECOGNIZED FILES KEPT" : "ALL ENGINE HASHES MATCH", C_GOLD);
       int page = pos / 6 * 6;
       for (int j = page; j < count && j < page + 6; j++) {
         int i = ids[j];
@@ -110,22 +100,23 @@ static void engine_dialog(void) {
         if (j == pos)
           narrow_text(x + 6, y, ">", color);
         narrow_text(x + 16, y, engines[i].name, color);
-        snprintf(line, sizeof line, "%u KIB", (engines[i].size + 1023) / 1024);
+        if (scan.legacy[i])
+          strcpy(line, "REPAIR");
+        else
+          snprintf(line, sizeof line, "%u KIB", (engines[i].size + 1023) / 1024);
         narrow_right(x + 138, y, line, color);
-        narrow_right(x + 193, y,
-                     scan.peer[i] >= 0      ? "SD"
-                     : engines[i].buildbot  ? "LIBRETRO"
-                                            : "GITHUB",
-                     color);
+        narrow_right(x + 193, y, scan.peer[i] >= 0 ? "SD" : "GITHUB", color);
       }
       const char *info = status;
+      if (!info && scan.unknown) {
+        snprintf(line, sizeof line, "%d UNKNOWN FILES KEPT", scan.unknown);
+        info = line;
+      }
       if (!info) {
         if (!count)
           info = "GAMES & BIOS SUPPLIED BY YOU";
         else if (scan.peer[ids[pos]] >= 0)
           info = "LOCAL SD SIBLING COPY";
-        else if (engines[ids[pos]].buildbot)
-          info = "LIBRETRO BUILDBOT (STOCK CTRL)";
         else
           info = "GITHUB CUSTOM (SHA-256 PINNED)";
       }
@@ -156,7 +147,7 @@ static void engine_dialog(void) {
     if (confirm) {
       if (k != K_A)
         continue;
-      int installed = 0, skipped = 0;
+      int installed = 0, skipped = 0, rejected = 0;
       engine_stop = 0;
       status = NULL;
       operation = "PREPARING CONFIGS";
@@ -178,6 +169,10 @@ static void engine_dialog(void) {
               skipped++;
               continue;
             }
+            if (confirm == 2 && !strcmp(err, "BAD ZIP OR DOL")) {
+              rejected++;
+              continue;
+            }
             status = err;
             pos = j - installed;
             break;
@@ -196,10 +191,14 @@ static void engine_dialog(void) {
       }
       if (status)
         snprintf(result, sizeof result, "%d DONE / %s", installed, status);
+      else if (rejected)
+        snprintf(result, sizeof result, "%d DONE / %d BAD ZIP/DOL / %d N/A",
+                 installed, rejected, skipped);
       else if (skipped)
         snprintf(result, sizeof result, "%d DONE / %d N/A", installed, skipped);
       else
-        snprintf(result, sizeof result, "%d DONE / VERIFIED", installed);
+        snprintf(result, sizeof result, "%d FILE%s INSTALLED", installed,
+                 installed == 1 ? "" : "S");
       status = result;
       refresh = 1;
       confirm = 0;

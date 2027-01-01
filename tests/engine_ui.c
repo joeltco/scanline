@@ -1,4 +1,4 @@
-// Exercise the production GitHub + Libretro engine modal with strict 16px overscan checks.
+// Exercise the production GitHub engine modal with strict 16px overscan checks.
 #include "../source/engines.h"
 #include <assert.h>
 #include <stdbool.h>
@@ -34,8 +34,17 @@ static char message[64];
 #define draw_card_frame(x, y, w, h, ...)                                       \
   assert((x) >= 16 && (x) + (w) <= (rot90 ? TW : W) - 16 && (y) >= 16 &&       \
          (y) + (h) <= (rot90 ? TH : H) - 16)
+static int single, mixed, warning, local_copy, use_peer, reject_zip, saw_rejection;
+static int check_line(const char *s) {
+  saw_rejection |= !strcmp(s, "2 DONE / 1 BAD ZIP/DOL / 1 N/A");
+  single |= !strcmp(s, "1 FILE / 2182 KIB");
+  mixed |= !strcmp(s, "REPAIR 1 / KEEP .PREVIOUS");
+  local_copy |= !strcmp(s, "LOCAL SD COPY");
+  warning |= !strcmp(s, "PUBLIC GITHUB HTTPS");
+  return 1;
+}
 #define narrow_center_in(x, w, y, s, c)                                        \
-  assert(strlen(s) * 6 <= (w) && (x) >= 16 &&                                  \
+  assert(check_line(s) && strlen(s) * 6 <= (w) && (x) >= 16 &&                                  \
          (x) + (w) <= (rot90 ? TW : W) - 16 && (y) >= 16 &&                    \
          (y) + 8 <= (rot90 ? TH : H) - 16)
 #define narrow_text(x, y, s, c)                                                \
@@ -58,20 +67,21 @@ static int engine_ensure_support(void) {
 }
 // Present 4 missing engines:
 //   0 (ECWOLF, GitHub), 1 (EDUKE32, 404 skip),
-//   12 (TATE-CPS1, Libretro buildbot), 16 (CPS1, Libretro sibling of TATE-CPS1)
+//   23 (MSX) and 24 (MSX2) share a pinned blueMSX DOL.
 int engine_scan(EngineScan *s, Progress p) {
   (void)p;
   memset(s, 0, sizeof *s);
   int count = 0;
   for (int i = 0; i < ENGINE_COUNT; i++) {
-    int want = (i == 0 || i == 1 || i == 12 || i == 16);
-    if (!want || (installed_mask & (1u << i))) {
+    int want = (i == 0 || i == 1 || i == 23 || i == 24);
+    if (!want || (use_peer && i == 24) || (installed_mask & (1u << i))) {
       s->peer[i] = -2;
     } else {
-      s->peer[i] = -1;
+      s->peer[i] = use_peer && i == 23 ? 24 : -1;
       count++;
     }
   }
+  if (s->peer[1] != -2) s->legacy[1] = "old";
   return count;
 }
 const char *engine_install(EngineScan *s, unsigned i, Progress p) {
@@ -81,6 +91,7 @@ const char *engine_install(EngineScan *s, unsigned i, Progress p) {
     skipped_404++;
     return "NOT PUBLISHED";
   }
+  if (reject_zip && i == 23) return "BAD ZIP OR DOL";
   if (s->peer[i] >= 0)
     peer_copies++;
   installed_mask |= (1u << i);
@@ -94,6 +105,7 @@ static void run(const char *seq, int exp_writes, int exp_skip, int exp_sup,
   keys[0] = keys[1] = K_A; // held key must be debounced
   step = writes = skipped_404 = support_calls = peer_copies = 0;
   installed_mask = 0;
+  single = mixed = warning = local_copy = 0;
   for (int i = 0; seq[i]; i++)
     keys[5 + i * 6] = seq[i] == 'a'   ? K_A
                       : seq[i] == 'b' ? K_B
@@ -109,12 +121,23 @@ int main(void) {
     for (pad_lay[4] = 0; pad_lay[4] <= 1; pad_lay[4]++) {
       run("b", 0, 0, 0, 0);          // immediate back
       run("abb", 0, 0, 0, 0);        // review GitHub single, cancel, back
-      run("ddabb", 0, 0, 0, 0);      // review Libretro buildbot single, cancel, back
-      run("rxbb", 0, 0, 0, 0);       // review all (mixed GH+Libretro), cancel, back
+      run("ddabb", 0, 0, 0, 0);      // review pinned blueMSX single, cancel, back
+      assert(single && warning && !mixed && !local_copy);
+      use_peer = 1;
+      run("ddabb", 0, 0, 0, 0);
+      assert(single && local_copy && !warning);
+      use_peer = 0;
+      run("rxbb", 0, 0, 0, 0);       // review all (includes repair), cancel, back
+      assert(mixed && warning && !single);
       run("aab", 1, 0, 1, 0);        // single install index 0 (GitHub)
-      run("ddaab", 1, 0, 1, 0);      // single install index 12 (Libretro buildbot)
-      run("rab", 3, 1, 1, 1);        // batch install all: installs 0, 12, sibling-copies 16, skips 404 index 1
+      run("ddaab", 1, 0, 1, 0);      // single install index 23 (pinned blueMSX)
+      run("rab", 3, 1, 1, 1);        // batch install all: installs 0, 23, sibling-copies 24, skips 404 index 1
+      reject_zip = 1;
+      saw_rejection = 0;
+      run("rab", 2, 1, 1, 0);
+      assert(saw_rejection);
+      reject_zip = 0;
       run("daab", 0, 1, 1, 0);       // single install index 1 returns NOT PUBLISHED
     }
-  puts("Horizontal/TATE 16px overscan, GitHub+Libretro confirm text, sibling propagation and 404 skip passed");
+  puts("Horizontal/TATE 16px overscan, pinned download and repair text, sibling propagation and 404 skip passed");
 }

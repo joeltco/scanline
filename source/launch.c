@@ -690,7 +690,8 @@ int setup_defaults(void)
 		if (!stat(tmp, &st) || errno != ENOENT) { ok = 0; continue; }
 		FILE *f = fopen(tmp, "wb");
 		if (!f) { ok = 0; continue; }
-		int failed = fputs(fps_defaults[i].text, f) < 0;
+		size_t size = fps_defaults[i].size;
+		int failed = fwrite(fps_defaults[i].data, 1, size, f) != size;
 		if (fclose(f) || failed || !stat(path, &st) || errno != ENOENT || rename(tmp,path)) {
 			remove(tmp);
 			ok = 0;
@@ -944,13 +945,6 @@ static uint32_t be32(const uint8_t *p)
 	return (uint32_t)p[0]<<24 | (uint32_t)p[1]<<16 | (uint32_t)p[2]<<8 | p[3];
 }
 
-/* Never allow a section to overwrite the staged file, loader, argv or IOS. */
-static int room(uint32_t addr, uint32_t n)
-{
-	return (addr >= 0x80000100 && addr < 0x81800000 && n <= 0x81800000-addr) ||
-	       (addr >= 0x90000000 && addr < APP_BASE && n <= APP_BASE-addr);
-}
-
 int executable_type(const uint8_t *p, size_t size)
 {
 	if (size < 256 || size > LOADER_BASE-APP_BASE) return -1;
@@ -963,7 +957,7 @@ int executable_type(const uint8_t *p, size_t size)
 		count = be32(p+44)>>16;
 		if (!table || table%4 || table>size || count>(size-table)/32) return -1;
 		entry = (entry & 0x3fffffff) | 0x80000000;
-	} else if (be32(p+220) && !room(be32(p+216), be32(p+220))) return -1;
+	} else if (be32(p+220) && !launch_range_ok(be32(p+216), be32(p+220))) return -1;
 	if (entry%4) return -1;
 	int type = -1;
 	for (uint32_t i=0; i<count; ++i) {
@@ -977,7 +971,7 @@ int executable_type(const uint8_t *p, size_t size)
 			off=be32(p+i*4); addr=be32(p+72+i*4); len=mem=be32(p+144+i*4);
 		}
 		if (!mem && !len) continue;
-		if (len>mem || off>size || len>size-off || !room(addr,mem)) return -1;
+		if (len>mem || off>size || len>size-off || !launch_range_ok(addr,mem)) return -1;
 		if (entry>=addr && entry-addr<len) {
 			uint32_t left = len-(entry-addr);
 			if (left<4) return -1;

@@ -15,6 +15,13 @@
 #define ROM_PATH 512
 #define EXACT_ROOT "sd:/menu240/exact/"
 
+/* Never allow a section to overwrite the staged file, loader, argv or IOS. */
+static inline int launch_range_ok(uint32_t addr, uint32_t n)
+{
+	return (addr >= 0x80000100 && addr < 0x81800000 && n <= 0x81800000-addr) ||
+	       (addr >= 0x90000000 && addr < APP_BASE && n <= APP_BASE-addr);
+}
+
 /* Append new systems to preserve saved selection indices. */
 enum core { NES, SNES, GB, GENESIS, PSX, ARCADE, GAMEGEAR, NGP,
             PCE, SGX, SMS, A2600, A7800, LYNX, WSC, MSX, MSX2, A5200,

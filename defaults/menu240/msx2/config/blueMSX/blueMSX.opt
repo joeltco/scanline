@@ -1,0 +1,2 @@
+bluemsx_msxtype = "MSX2"
+bluemsx_vdp_synctype = "60Hz"

@@ -23,6 +23,8 @@ int engine_fetch_buildbot(const char *core_dol, unsigned max_size,
                           unsigned *out_size, Sink write_chunk,
                           Progress cancel);
 typedef struct {
+  int unknown; // occupied, unrecognized, never replaced
+  const char *legacy[ENGINE_COUNT]; // recognized previous downloads only
   int peer[ENGINE_COUNT]; // -1 missing (HTTPS), -2 occupied, >=0 verified SD sibling
 } EngineScan;
 int engine_scan(EngineScan *, Progress);

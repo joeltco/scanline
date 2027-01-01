@@ -1,5 +1,5 @@
 ecwolf-adlib-volume = "20"
-ecwolf-alwaysrun = "enabled"
+ecwolf-alwaysrun = "disabled"
 ecwolf-am-drawtexturedfloors = "disabled"
 ecwolf-am-drawtexturedwalls = "enabled"
 ecwolf-am-overlay = "off"

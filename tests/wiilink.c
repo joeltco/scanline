@@ -21,7 +21,7 @@ static wiilink_env_t make_env(void)
 {
 	wiilink_env_t e;
 	memset(&e, 0, sizeof(e));
-	e.version = "2.4.2";
+	e.version = "2.4.3";
 	e.mode_name = "240p";
 	e.tab_name = "GAMES";
 	e.library_name = "NES";
@@ -164,7 +164,7 @@ int main(void)
 		recv_frame_pumping(fd, &env, &rtype, rbuf, sizeof(rbuf), NULL);
 		assert(rtype == WL_MSG_OK);
 		assert(strstr(rbuf, "\"reconnects\":1") != NULL);
-		assert(strstr(rbuf, "\"version\":\"2.4.2\"") != NULL);
+		assert(strstr(rbuf, "\"version\":\"2.4.3\"") != NULL);
 		close(fd);
 		pump(&env, 10, 1000);
 	}
