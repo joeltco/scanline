@@ -30,7 +30,7 @@ from sign import *
 key=ec.generate_private_key(ec.SECP256R1())
 Path('release.pub').write_bytes(key.public_key().public_bytes(serialization.Encoding.PEM,serialization.PublicFormat.SubjectPublicKeyInfo))
 import trust
-for p,v in [('sd:/apps/menu240/factory',20405),('same',20405),('old',20404),('new',20406)]:
+for p,v in [('sd:/apps/menu240/factory',20406),('same',20406),('old',20405),('new',20407)]:
  b=Path('real.dol').read_bytes() if Path('real.dol').exists() else bytes([v%256])*500000
  Path(p+'.dol').write_bytes(b)
  Path(p+'.sig').write_bytes(manifest(key,b,v,'Update verification'))

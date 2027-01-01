@@ -1350,53 +1350,6 @@ static void action_bar(int y, const entry_t *item)
 		fill(x+1, y-2, 10, 11, C_GOLD);
 		glyph(x+2, y, rail[index], C_BG, x+1, x+11);
 		text(x+13, y, rail+index+1, C_DIM, -1);
-	} else if (!system) {
-#ifndef FORWARDER
-		const char *sig = rmode == &TVPal264Ds ? "288P" : "240P";
-		const char *pad = active_pad == PAD_USB ? "USB" : active_pad == PAD_GC ? "GC" :
-		                  active_pad == PAD_WII ? "WII" : "--";
-#if !defined(GECKO_BOOT)
-		const char *bk_btn = pad_lay[4] ? "A" : "B";
-#else
-		const char *bk_btn = "B";
-#endif
-		text(X0, y, sig, C_TEXT, -1);
-		fill(50, y+2, 3, 3, C_GOLD);
-		text(56, y, rmode == &TVPal264Ds ? "50HZ" : "60HZ", C_GOLD, -1);
-		fill(92, y-1, 1, 9, C_LINE);
-		text(108 - 4*(int)strlen(pad), y, pad, C_TEXT, -1);
-		fill(124, y-1, 1, 9, C_LINE);
-		int x = 129;
-		fill(x+4, y, 2, 7, C_GOLD);
-		fill(x+6, y+1, 2, 2, C_GOLD);
-		fill(x, y+5, 5, 3, C_GOLD);
-		fill(x+1, y+4, 3, 1, C_GOLD);
-		bool playing = bgm_is_playing();
-		text(x+(playing ? 12 : 10), y, playing ? "ON" : "OFF", C_TEXT, -1);
-		fill(167, y-1, 1, 9, C_LINE);
-		key_hint(173, y, bk_btn, "TITLE", C_GOLD);
-		fill(238, y-1, 1, 9, C_LINE);
-#else
-		const char *signal = rmode == &TVPal264Ds ? "PAL 288P" :
-		                     rmode == &TVEurgb60Hz240Ds ? "PAL 240P" :
-		                     rmode == &TVMpal240Ds ? "PALM 240P" : "NTSC 240P";
-		text(X0, y, signal, C_TEXT, -1);
-		fill(94, y+2, 3, 3, C_GOLD);
-		text(104, y, rmode == &TVPal264Ds ? "50HZ" : "60HZ", C_GOLD, -1);
-		fill(144, y-1, 1, 9, C_LINE);
-		const char *pad = active_pad == PAD_USB ? "USB" : active_pad == PAD_GC ? "GC" :
-		                  active_pad == PAD_WII ? "WII" : "--";
-		text(165-4*(int)strlen(pad), y, pad, C_TEXT, -1);
-		fill(185, y-1, 1, 9, C_LINE);
-		int x = 194;
-		fill(x+4, y, 2, 7, C_GOLD);
-		fill(x+6, y+1, 2, 2, C_GOLD);
-		fill(x, y+5, 5, 3, C_GOLD);
-		fill(x+1, y+4, 3, 1, C_GOLD);
-		bool playing = bgm_is_playing();
-		text(x+(playing ? 13 : 10), y, playing ? "ON" : "OFF", C_TEXT, -1);
-		fill(232, y-1, 1, 9, C_LINE);
-#endif
 	} else {
 		const char *signal = rmode == &TVPal264Ds ? "PAL 288P" :
 		                     rmode == &TVEurgb60Hz240Ds ? "PAL 240P" :

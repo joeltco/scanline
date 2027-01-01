@@ -23,19 +23,19 @@ int main(void) {
     /* Verify background fetch (shared net, own net, and immediate cancel) over BearSSL TLS 1.2 */
     assert(check_release(&release, bg_fetch_cancelled) == -2);
     assert(check_release(&release, bg_fetch_shared) == 1);
-    assert(number(release.version) == 20405);
+    assert(number(release.version) == 20406);
     assert(check_release(&release, bg_fetch_own) == 1);
-    assert(number(release.version) == 20405);
-    /* Full foreground v2.4.4 -> v2.4.5 trial, rollback, and confirmation */
+    assert(number(release.version) == 20406);
+    /* Full foreground v2.4.5 -> v2.4.6 trial, rollback, and confirmation */
     assert(check_release(&release, github_fetch) == 1);
-    assert(number(release.version) == 20405);
+    assert(number(release.version) == 20406);
     assert(!install_release(&release, github_fetch, image, MAX_DOL));
     assert(staged_image(&release, image));
     assert(select_image(image, &n) == 1);
     assert(select_image(image, &n) == 0);
     assert(!install_release(&release, github_fetch, image, MAX_DOL));
     assert(select_image(image, &n) == 1);
-    assert(confirm_image(20405));
+    assert(confirm_image(20406));
     assert(select_image(image, &n) == 1);
-    puts("TLS, redirects, bg-check, signed v2.4.4->v2.4.5 trial, recovery and confirmation passed");
+    puts("TLS, redirects, bg-check, signed v2.4.5->v2.4.6 trial, recovery and confirmation passed");
 }

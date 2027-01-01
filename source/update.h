@@ -3,8 +3,8 @@
 #include <stdint.h>
 #define HOME_DIR "sd:/apps/menu240/"
 #define MAX_DOL (3 * 1024 * 1024)
-#define BUILD_ID 20405
-#define VERSION "2.4.5"
+#define BUILD_ID 20406
+#define VERSION "2.4.6"
 #define UPDATE_VERSION_STR "V" VERSION
 #define ENGINE_RELEASE_TAG "v" VERSION
 // Wire format: magic, big-endian release and length, SHA256, ASCII note, P256

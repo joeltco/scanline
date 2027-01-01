@@ -1,8 +1,8 @@
-Scanline 2.4.5 for Wii
+Scanline 2.4.6 for Wii
 
 Quick start
 
-Download only Scanline-2.4.5-SD.zip from the release's Assets list.
+Download only Scanline-2.4.6-SD.zip from the release's Assets list.
 Skip GitHub's Source code (zip/tar.gz), the green Code button, the source
 ZIP and individual update files. The SD ZIP has everything for the menu.
 
@@ -49,7 +49,7 @@ Games > WiiWare 240p supports these US base channels only.
 
 Each needs the matching revision installed on this Wii with its ticket
 and working IOS251 with Xbox fakemote. Scanline's clean-room GPLv2
-helper is bundled right in Scanline-2.4.5-SD.zip at
+helper is bundled right in Scanline-2.4.6-SD.zip at
 sd:/apps/menu240/gecko-boot.dol (SHA-256:
 538a5bb5a09d250527a1cfa032c59568f6558448e2f523d793be53504e060210) so
 WiiWare 240p GCT launching works out of the box. No games, NAND or IOS
@@ -76,7 +76,7 @@ and filtering off. Generic builds may lack the pause menu or return path.
 In System > Download Missing Engines, press Right to review all missing
 engines and recognized repairs, then confirm once. Scanline checks all 31
 SHA-256 hashes, copies exact sibling matches locally on SD, and downloads
-the rest from signed GitHub release v2.4.5 with zero rotating buildbot
+the rest from signed GitHub release v2.4.6 with zero rotating buildbot
 nightlies. Recognized legacy or broken v2.4.1/v2.4.2 downloads are marked
 REPAIR and preserved with a .previous suffix after verification. Unknown
 files are never overwritten. Existing settings are preserved, and new
@@ -212,7 +212,7 @@ If something looks wrong
 
 - Missing icon or app? Check the SD card is selected in Homebrew Channel.
   Look for apps/menu240/boot.dol directly on the card. Move the inner
-  menu240 folder out of any Scanline-2.4.5-SD or apps/apps wrapper.
+  menu240 folder out of any Scanline-2.4.6-SD or apps/apps wrapper.
   A ZIP left unopened on the card cannot launch.
 - Menu fails to load? Keep boot.dol, factory.dol and factory.sig together
   from one release. Restore the matching set from backup if needed.
