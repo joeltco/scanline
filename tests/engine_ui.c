@@ -37,7 +37,7 @@ static char message[64];
 static int single, mixed, warning, local_copy, use_peer, reject_zip, saw_rejection;
 static int check_line(const char *s) {
   saw_rejection |= !strcmp(s, "2 DONE / 1 BAD ZIP/DOL / 1 N/A");
-  single |= !strcmp(s, "1 FILE / 2182 KIB");
+  single |= !strcmp(s, "1 FILE / 2184 KIB");
   mixed |= !strcmp(s, "REPAIR 1 / KEEP .PREVIOUS");
   local_copy |= !strcmp(s, "LOCAL SD COPY");
   warning |= !strcmp(s, "PUBLIC GITHUB HTTPS");
