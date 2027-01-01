@@ -20,24 +20,29 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ================================================================================
-SCANLINE-MAME-HOST — THIRD-PARTY & ENGINE LICENSE NOTICES
+SCANLINE-ARCADE-NETPLAY-HOST — THIRD-PARTY & ENGINE LICENSE NOTICES
 ================================================================================
 
-This distribution contains a standalone Nintendo Wii binary linking the
-clean-room MIT-licensed Wii libretro host (`scanline-mame-host`) with the
-static MAME 2003-Plus libretro core (`mame2003_plus_all_libretro_wii.a`,
-built from https://github.com/libretro/mame2003-plus-libretro at commit
-d8f78d701e03bb2b9bf04d19557afe12ac916a3e with split Wii driver table).
+This distribution contains standalone Nintendo Wii arcade binaries linking the
+clean-room MIT-licensed Wii libretro arcade host (`scanline-arcade-netplay-host`)
+with static arcade libretro cores:
+  - MAME 2003-Plus (`mame2003_plus_all_libretro_wii.a`, built from
+    https://github.com/libretro/mame2003-plus-libretro at commit
+    d8f78d701e03bb2b9bf04d19557afe12ac916a3e with split Wii driver table)
+  - FB Alpha 2012 (`fbalpha2012_cps1`, `fbalpha2012_cps2`,
+    `fbalpha2012_neogeo`, and `fbalpha2012` classic arcade)
 
 ZERO GPLv3 RetroArch source code, object files, or libraries are linked into
-this binary.
+any binary built with `scanline-arcade-netplay-host`.
 
-Distribution terms for MAME 2003-Plus:
-  - Strictly FREE OF CHARGE ($0) — selling the binary or source code is
-    prohibited under the MAME 0.78 Non-Commercial License Section II.
-  - Full corresponding source archives (`scanline-mame-host-src.tar.gz` and
-    `mame2003-plus-libretro-src.tar.gz`) are distributed alongside the binary
-    per MAME License Sections IV, VI, and VII.
+Distribution terms for MAME 2003-Plus and FB Alpha 2012:
+  - Strictly FREE OF CHARGE ($0) — selling the binaries or source code is
+    prohibited under the MAME 0.78 Non-Commercial License Section II and the
+    FB Alpha Non-Commercial License.
+  - Full corresponding source archives (`scanline-arcade-netplay-host-src.tar.gz`,
+    `mame2003-plus-libretro-src.tar.gz`, and
+    `scanline-netplay-patches-src.tar.gz`) are distributed alongside the
+    binaries per MAME License Sections IV, VI, and VII.
   - ROM Copyright Notice (MAME License Section III): NO arcade ROM images,
     samples, or copyrighted game assets are included. Users must supply only
     ROM images they are legally entitled to own and use.

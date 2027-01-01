@@ -1010,7 +1010,7 @@ static void build_system_tab(void)
 		{ "MENU A/B",         "SWAP OK AND BACK IN MENUS",        A_MENUSWAP },
 		{ "WIILINK",          "WIRELESS SD ACCESS",               A_WIILINK },
 		{ "CHECK FOR UPDATES", "SIGNED GITHUB RELEASES", A_UPDATE },
-		{ "DOWNLOAD MISSING ENGINES", "GITHUB + LIBRETRO HTTPS", A_ENGINES },
+		{ "DOWNLOAD MISSING ENGINES", "PUBLIC GITHUB HTTPS", A_ENGINES },
 		{ "DOWNLOAD MISSING THUMBNAILS", "GET TITLE AND GAMEPLAY ART", A_ART },
 #endif
 		{ "CHANGE PIN",       "CHANGE 4-DIGIT SECURITY PIN",      A_CHANGEPIN },
@@ -1933,7 +1933,7 @@ static void draw_system_deck(bool tate)
 			narrow_center_in(cx, cw, cy + 65, "CHECK NOW", C_GOLD);
 		}
 	} else if (act == A_ENGINES) {
-		narrow_center_in(cx, cw, cy + 15, "GITHUB+LIBR", C_GREEN);
+		narrow_center_in(cx, cw, cy + 15, "GITHUB", C_GREEN);
 		narrow_center_in(cx, cw, cy + 34, "TLS + VERIFY", C_TEXT);
 		narrow_center_in(cx, cw, cy + 47, "NO GAMES/BIOS", C_DIM);
 		narrow_center_in(cx, cw, cy + 65, "INSTALL ALL", C_GOLD);

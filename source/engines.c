@@ -438,48 +438,71 @@ static int extract_zip_dol(const char *zip_path, const char *expected_name,
 // Limit replacement to observed public/legacy builds at their original destinations.
 static const char *legacy_hash(const Engine *e, const char *digest) {
   static const struct { const char *target, *old; } known[] = {
-    /* EDuke32 MIT-host repairs old Dec 29 RetroArch build */
-    {"ceeea772a10de7fc8d2509ee749ebdbd88116ed33c46acf25210e84eac1c97fc",
+    /* EDuke32 MIT-host repairs old Dec 29 RetroArch build & v2.4.3 MIT-host */
+    {"d0dd748071905c97e6d9225f8b5bdef1c6cb57a6f8f7d85b94652b7f63dd5b6b",
      "55aca4c8648f0fc8d8c8542fdee36f1ef2e8d3faf346e5fe2c9b4134917258ae"},
-    /* NBlood MIT-host repairs old Dec 29 RetroArch build */
-    {"8dcc95c22e5a1ebea61f87fb0ab6b0b44371c6468b9d7a7c1cb5142b8b2e03e0",
+    {"d0dd748071905c97e6d9225f8b5bdef1c6cb57a6f8f7d85b94652b7f63dd5b6b",
+     "ceeea772a10de7fc8d2509ee749ebdbd88116ed33c46acf25210e84eac1c97fc"},
+    /* NBlood MIT-host repairs old Dec 29 RetroArch build & v2.4.3 MIT-host */
+    {"feaba51f608898259381187ccc56471364c9fa52fcdf413d7d0a600deeba1db1",
      "8e5d2082fd3f13395a0fd0e568c55d9953f2e112654ac74b8500eda2490facd9"},
-    /* VoidSW MIT-host repairs old Dec 29 RetroArch build */
-    {"c9429c1d21c9de668b68d02a127e9c9d21df385247fe95812a7f5110034992a1",
+    {"feaba51f608898259381187ccc56471364c9fa52fcdf413d7d0a600deeba1db1",
+     "8dcc95c22e5a1ebea61f87fb0ab6b0b44371c6468b9d7a7c1cb5142b8b2e03e0"},
+    /* VoidSW MIT-host repairs old Dec 29 RetroArch build & v2.4.3 MIT-host */
+    {"ca85c649e3ee5e3627995d37a02683a11cf607b63b65b8f7ac56d0a9b8335bd0",
      "0c1d4b5474312026ff4af3b367b3c723e68e9d6ae105d3860d140847ef37e77b"},
-    /* Stella2014 MIT-host repairs Dec 22 RetroArch & Libretro buildbot nightlies/stable */
-    {"b76492f522352102fd072d1d10d8711afb09d7cb2130121118aa35c0848c127d",
+    {"ca85c649e3ee5e3627995d37a02683a11cf607b63b65b8f7ac56d0a9b8335bd0",
+     "c9429c1d21c9de668b68d02a127e9c9d21df385247fe95812a7f5110034992a1"},
+    /* Stella2014 MIT-host repairs Dec 22 RetroArch, buildbot nightlies & v2.4.3 MIT-host */
+    {"0143d0475de7844ba81de937d0b6410194435a2150f1c946ebf08a7322adb743",
+     "b76492f522352102fd072d1d10d8711afb09d7cb2130121118aa35c0848c127d"},
+    {"0143d0475de7844ba81de937d0b6410194435a2150f1c946ebf08a7322adb743",
      "a68d34c9bbf77d2ca5e30a6de49cf5592ed3101771002a9d89d0e99ccb8f70f9"},
-    {"b76492f522352102fd072d1d10d8711afb09d7cb2130121118aa35c0848c127d",
+    {"0143d0475de7844ba81de937d0b6410194435a2150f1c946ebf08a7322adb743",
      "2ac9ed462f5ffc99573177cb83a62e60bade4aedd4965ca0eeb706cc204ce651"},
-    {"b76492f522352102fd072d1d10d8711afb09d7cb2130121118aa35c0848c127d",
+    {"0143d0475de7844ba81de937d0b6410194435a2150f1c946ebf08a7322adb743",
      "42e0febd8f3c748d85b430c96cd161a27876a3d3d37f5cb06ca3d515bb0cd49d"},
-    {"b76492f522352102fd072d1d10d8711afb09d7cb2130121118aa35c0848c127d",
+    {"0143d0475de7844ba81de937d0b6410194435a2150f1c946ebf08a7322adb743",
      "f65d3ce50e3991d0b6eb78bf4c4c12a52cd61f2d15774baa34b46ce41eff1f26"},
-    {"b76492f522352102fd072d1d10d8711afb09d7cb2130121118aa35c0848c127d",
+    {"0143d0475de7844ba81de937d0b6410194435a2150f1c946ebf08a7322adb743",
      "04aa7dc6404080b556f77d4c68663e31f2225d22ca6b582c71ad7ae848911a7a"},
-    /* blueMSX MIT-host repairs Dec 22 RetroArch & Libretro buildbot nightlies/stable */
-    {"cfe3b18da3b4593e3ab812a1f3805e9c27a6d749316f975aa0f5de3fa79ac4ab",
+    /* blueMSX MIT-host repairs Dec 22 RetroArch, buildbot nightlies & v2.4.3 MIT-host */
+    {"6a44fcc29ea7bedf1851606d8364aa6e42d1dcbf88de87bcb02ecae7785f3560",
+     "cfe3b18da3b4593e3ab812a1f3805e9c27a6d749316f975aa0f5de3fa79ac4ab"},
+    {"6a44fcc29ea7bedf1851606d8364aa6e42d1dcbf88de87bcb02ecae7785f3560",
      "da29cb5ca63a62a5a33d5764b66fb8411a7ac28bfe9fb50b29fa76c6b3a8bfdd"},
-    {"cfe3b18da3b4593e3ab812a1f3805e9c27a6d749316f975aa0f5de3fa79ac4ab",
+    {"6a44fcc29ea7bedf1851606d8364aa6e42d1dcbf88de87bcb02ecae7785f3560",
      "20b40c542e9de25ba563f68b7717d65d02bcfbed0a7ed22bb1e8acdbfc63e6e0"},
-    {"cfe3b18da3b4593e3ab812a1f3805e9c27a6d749316f975aa0f5de3fa79ac4ab",
+    {"6a44fcc29ea7bedf1851606d8364aa6e42d1dcbf88de87bcb02ecae7785f3560",
      "746b679e678bd103c47043dd22d9bb494d5451b28cbbea4773dbb6339a47297b"},
-    {"cfe3b18da3b4593e3ab812a1f3805e9c27a6d749316f975aa0f5de3fa79ac4ab",
+    {"6a44fcc29ea7bedf1851606d8364aa6e42d1dcbf88de87bcb02ecae7785f3560",
      "7328064ca8cc77afc33d76c220b1ad44030bbc1d509c32773f67846662479a93"},
-    {"cfe3b18da3b4593e3ab812a1f3805e9c27a6d749316f975aa0f5de3fa79ac4ab",
+    {"6a44fcc29ea7bedf1851606d8364aa6e42d1dcbf88de87bcb02ecae7785f3560",
      "7ff6f52b7e33cb9d5c798b741ad8a332a1b7e2841ed3cd1f13c401397214a6e9"},
-    /* Genesis Plus GX MIT-host repairs Dec 22 RetroArch & MEM1-overflowing buildbot nightlies */
-    {"bb5bc943e71a42ea3c8715305b187620a18244a3dd5f0b059cb3e94fe4f7a02b",
+    /* Genesis Plus GX MIT-host repairs Dec 22 RetroArch, MEM1-overflowing nightlies & v2.4.3 MIT-host */
+    {"36fad7302ee2f4569fc3b4882b3348a3127a51b3f8eb3c95ffe8f9f4408a81ed",
+     "bb5bc943e71a42ea3c8715305b187620a18244a3dd5f0b059cb3e94fe4f7a02b"},
+    {"36fad7302ee2f4569fc3b4882b3348a3127a51b3f8eb3c95ffe8f9f4408a81ed",
      "c9562e148c24ba3ec838e3d6ac9160b46dffedd7451484ab0b86d5aa0f8fb5ad"},
-    {"bb5bc943e71a42ea3c8715305b187620a18244a3dd5f0b059cb3e94fe4f7a02b",
+    {"36fad7302ee2f4569fc3b4882b3348a3127a51b3f8eb3c95ffe8f9f4408a81ed",
      "2bfa2088fb16b877be2e098f981d6175293938410aa8acba52391bc71d022b73"},
-    {"bb5bc943e71a42ea3c8715305b187620a18244a3dd5f0b059cb3e94fe4f7a02b",
+    {"36fad7302ee2f4569fc3b4882b3348a3127a51b3f8eb3c95ffe8f9f4408a81ed",
      "2c3fd78d96d981587b9231f293f41073d7c95d14d741808615b2f343e8f8175a"},
-    {"bb5bc943e71a42ea3c8715305b187620a18244a3dd5f0b059cb3e94fe4f7a02b",
+    {"36fad7302ee2f4569fc3b4882b3348a3127a51b3f8eb3c95ffe8f9f4408a81ed",
      "b150d40b4e86b105d6bd1c730ac5813db3b82215cf055bf97a8ce6fbe96f57c2"},
-    {"bb5bc943e71a42ea3c8715305b187620a18244a3dd5f0b059cb3e94fe4f7a02b",
+    {"36fad7302ee2f4569fc3b4882b3348a3127a51b3f8eb3c95ffe8f9f4408a81ed",
      "c0135b17173163565f104a7b7da29a9fdb8065c22326650cd223675fd1891764"},
+    /* Arcade Netplay MIT-host repairs v2.4.0..v2.4.3 MIT-host builds */
+    {"3f78c92eab557b42b2f49e3d3334b8f642ac1f448852c05f6a90f6166834e904",
+     "0ee7ce7fb32ae317ca3d3d39bcb513b0cf5147e1b86dd4ceb7304fdcc12f0bd2"},
+    {"ca3561d3b9fe23cd5be0c3cfc584e88a47b96ca501606ceffab5afbc847053bb",
+     "56140f45ed119afea24ab210821e1dcff9b62e6d138c2ad4f15d4680aa895e7b"},
+    {"4ffdef20717104542a4d42b895f263a457ce8848d1e4299764ab070e68aedb6f",
+     "cb19b1198e01a62d44a095aef597856c843727924c20c6640c32c547d192fac8"},
+    {"238cad1cbe5b172f1387ff07a8615ac00932c1e975f4dd18ac4703fe04b8d07c",
+     "b1752ef89418f9ed939c3b5afc2b06a02a9c80473e941f5df33e067ea12c9688"},
+    {"98648cfbd282b524875cbbbface73c13b23e446f9a7ea7bbafc73105e13fbc6a",
+     "785f261abd74bb99cba529d371a34c4bbe23422ba797b6d24c60fa5c0108af5e"},
   };
   for (unsigned k = 0; k < sizeof known / sizeof *known; ++k)
     if (!strcmp(e->sha, known[k].target) && !strcmp(digest, known[k].old))
