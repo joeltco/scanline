@@ -7,8 +7,8 @@ import os
 
 PORTS = {
     'apps/WiiStation_Ver3.2/boot.dol': '2557e337c08eb8085deb8e8499df03c8f2a355ccb71d62fa7c2596cff93e6cc7',
-    'apps/fceugx/boot.dol': 'd0246168c61e496c845c1223bf7cdd43fc308c87bc90bb088647bd15b2c17927',
-    'apps/genplus-gx/boot.dol': '43538166a29af163d92652df789e8156929dcd5b9d89b7e9b4ae31aa70c68215',
+    'apps/fceugx/boot.dol': 'b7056529c81dab6838b7b5ad2e4bc6b24a6af221909eebb03039424478ab67e1',
+    'apps/genplus-gx/boot.dol': '5db291f848a6c13d342e9794387c82c5bc19dbe1c7d3457571e64a3b32cf14a0',
     'apps/menu240/gecko-boot.dol': '538a5bb5a09d250527a1cfa032c59568f6558448e2f523d793be53504e060210',
     'apps/retroarch-a2600/stella2014_libretro_wii.dol': '9602670d88c8ab78c9667bcd5b5f02be858ad590ae01e1f910be4bb78b1ff328',
     'apps/retroarch-a5200/atari800_libretro_wii.dol': 'f2c58763fa0f1209149b46b54bff2725c121b692dc8183d367f70faa92c593d7',
@@ -36,7 +36,7 @@ PORTS = {
     'apps/retroarch-pcfps/voidsw_libretro_wii.dol': '33b91cb13996cc5a019951eedf53e8156de60be347765659a6b37348b791b0ed',
     'apps/retroarch-sms/genesis_plus_gx_libretro_wii.dol': 'cf47a37d81daabc1c67ed09e35dda781073744dd58cccebc1a4ed33fc8b65086',
     'apps/retroarch-wsc/mednafen_wswan_libretro_wii.dol': '6bf0846a286d4285b04341181468ab52ccb28f65495883c36f6cd9810e067371',
-    'apps/snes9xgx/boot.dol': '7c37a9f010ae256af5aef73647a51f721df8f439f7d0f53a864ff49b79d27156',
+    'apps/snes9xgx/boot.dol': '58a2572d3eaf3a37df0e402d75fe36de483d797658ff66f109648788d8b91053',
     'apps/vbagx/boot.dol': '6bd9fc670540f1f1bcb3cf15354702d83b645dde89d2f0ef25f51ae24bbd9940',
 }
 

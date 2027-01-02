@@ -11,7 +11,7 @@ root = Path.cwd()
 assets = Path("dist")
 prefix = "/fixture/scanline/releases/"
 routes = {prefix+"latest/download/scanline.sig": "scanline.sig",
-          prefix+"download/v2.5.6/scanline.dol": "scanline.dol"}
+          prefix+"download/v2.5.7/scanline.dol": "scanline.dol"}
 
 
 class Handler(BaseHTTPRequestHandler):

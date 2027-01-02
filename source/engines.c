@@ -548,16 +548,23 @@ static const char *legacy_hash(const Engine *e, const char *digest) {
     /* VBA GX v2.4.5 reset-warning guard repairs v2.4.0..v2.4.4 VBA GX build */
     {"6bd9fc670540f1f1bcb3cf15354702d83b645dde89d2f0ef25f51ae24bbd9940",
      "e9c3988a3284f2f3e33170d32fc532fe66549d99643d01a61ec046a4570ff69a"},
-    /* GenPlusGX v2.5.5 240p config/lockout fix repairs v2.4.0..v2.5.4 & legacy builds */
-    {"43538166a29af163d92652df789e8156929dcd5b9d89b7e9b4ae31aa70c68215",
+    /* GenPlusGX v2.5.7 VI blackout & XFB init fix repairs v2.4.0..v2.5.6 & legacy builds */
+    {"5db291f848a6c13d342e9794387c82c5bc19dbe1c7d3457571e64a3b32cf14a0",
+     "43538166a29af163d92652df789e8156929dcd5b9d89b7e9b4ae31aa70c68215"},
+    {"5db291f848a6c13d342e9794387c82c5bc19dbe1c7d3457571e64a3b32cf14a0",
      "07626429c0fee2fd40e7d2f06b9d15cda8deebdf74fd32389c012fe80866db69"},
-    {"43538166a29af163d92652df789e8156929dcd5b9d89b7e9b4ae31aa70c68215",
+    {"5db291f848a6c13d342e9794387c82c5bc19dbe1c7d3457571e64a3b32cf14a0",
      "c447b22d66f3d3d8002e91e551c89991ed9c3b77c7bd00bafaf01e739dc2197c"},
-    /* FCEUGX v2.5.6 FDS BIOS & XFB blackout fix repairs v2.4.0..v2.5.5 & legacy builds */
-    {"d0246168c61e496c845c1223bf7cdd43fc308c87bc90bb088647bd15b2c17927",
+    /* FCEUGX v2.5.7 Scanline pause label polish repairs v2.4.0..v2.5.6 & legacy builds */
+    {"b7056529c81dab6838b7b5ad2e4bc6b24a6af221909eebb03039424478ab67e1",
+     "d0246168c61e496c845c1223bf7cdd43fc308c87bc90bb088647bd15b2c17927"},
+    {"b7056529c81dab6838b7b5ad2e4bc6b24a6af221909eebb03039424478ab67e1",
      "06348038bb0ade86e2eb383c1fcd217dea864fe8bd39c579e57d58a68f64f3b1"},
-    {"d0246168c61e496c845c1223bf7cdd43fc308c87bc90bb088647bd15b2c17927",
+    {"b7056529c81dab6838b7b5ad2e4bc6b24a6af221909eebb03039424478ab67e1",
      "1c0fe2448f03bb5624d52b2082a6d1df16eeb8e9c69645417d77780238129ea1"},
+    /* Snes9xGX v2.5.7 exact autoload, XFB blackout & pause label fix repairs v2.4.0..v2.5.6 */
+    {"58a2572d3eaf3a37df0e402d75fe36de483d797658ff66f109648788d8b91053",
+     "7c37a9f010ae256af5aef73647a51f721df8f439f7d0f53a864ff49b79d27156"},
   };
   for (unsigned k = 0; k < sizeof known / sizeof *known; ++k)
     if (!strcmp(e->sha, known[k].target) && !strcmp(digest, known[k].old))

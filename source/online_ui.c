@@ -2066,9 +2066,9 @@ static const char *const QUICKCHAT_ITEMS[8] = {
     "Rematch?",
     "Join my room!",
     "Good connection!",
-    "Anyone up for SNES?",
-    "Anyone up for Arcade?",
-    "Anyone up for Shmups?",
+    "Up for SNES?",
+    "Up for Arcade?",
+    "Up for Shmups?",
     "1 min / BRB",
 };
 
@@ -5961,7 +5961,11 @@ static void handle_chat_tab(online_ui_t *ui, int keys, bool allow_network)
 static void handle_online_tab(online_ui_t *ui, int keys, bool allow_network)
 {
     if (keys & OK_B) {
-        ui->exit_requested = true;
+        if (ui->in_room) {
+            ui->screen = ONLINE_SCR_WAITING;
+        } else {
+            ui->exit_requested = true;
+        }
         return;
     }
     if (keys & OK_ONE) {
@@ -6196,6 +6200,10 @@ void online_ui_handle_input(online_ui_t *ui, int keys, bool allow_network)
     if (keys & OK_B) {
         if (ui->tab == ONLINE_TAB_FRIENDS) {
             ui->tab = ONLINE_TAB_ONLINE;
+            return;
+        }
+        if (ui->in_room) {
+            ui->screen = ONLINE_SCR_WAITING;
             return;
         }
         ui->exit_requested = true;

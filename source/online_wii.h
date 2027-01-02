@@ -253,6 +253,8 @@ static void run_online_menu_ex(enum core host_core, const char *host_title,
 		}
 	}
 
+	if (!is_demo && ui->in_room && ui->authenticated && ui->active_room.id[0])
+		online_client_leave(&ui->client, ui->active_room.id);
 	online_ui_free(ui);
 	free(ui);
 	wiilink_init();

@@ -2524,6 +2524,27 @@ static void test_lounge_v1_client_irc_and_240p_ui(void)
     online_ui_handle_input(ui, OK_A, false);
     assert(ui->tab == ONLINE_TAB_ROOMS && ui->sys_filter == ONLINE_SYS_TATE && online_ui_is_rot90(ui));
 
+    /* Regression: pressing B on ROOMS or ONLINE tabs while in_room returns to WAITING (no ghost room!) */
+    online_ui_load_demo_lounge_state(ui, "lounge-rooms");
+    ui->in_room = true;
+    ui->exit_requested = false;
+    ui->screen = ONLINE_SCR_LOBBIES;
+    ui->tab = ONLINE_TAB_ROOMS;
+    online_ui_handle_input(ui, OK_B, false);
+    assert(ui->screen == ONLINE_SCR_WAITING && ui->exit_requested == false);
+
+    ui->screen = ONLINE_SCR_LOBBIES;
+    ui->tab = ONLINE_TAB_ONLINE;
+    online_ui_handle_input(ui, OK_B, false);
+    assert(ui->screen == ONLINE_SCR_WAITING && ui->exit_requested == false);
+
+    ui->in_room = false;
+    ui->screen = ONLINE_SCR_LOBBIES;
+    ui->tab = ONLINE_TAB_ONLINE;
+    online_ui_handle_input(ui, OK_B, false);
+    assert(ui->exit_requested == true);
+    ui->exit_requested = false;
+
     /* 5. Strict 16px CRT safe-border overscan audit across ALL Horizontal AND TATE Lounge screens & modals */
     static const char *const horiz_modes[] = {
         "lounge-rooms", "lounge-chat", "lounge-quickchat", "lounge-osk", "lounge-online", "lounge-room-jump"
