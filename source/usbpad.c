@@ -92,6 +92,11 @@ typedef struct {
 	int err_streak;
 	volatile u32 cb_ok, cb_err;
 	volatile s32 last_err;
+	volatile s32 last_rc;
+	volatile int last_len;
+	s32 cfg_rc, proto_rc, set_proto_rc;
+	int proto;
+	u8 last_rpt[8];
 	u8 rx_ring[KBD_RING_CAP][8];
 	volatile u8 rx_head, rx_tail;
 } ukbd_t;
@@ -122,6 +127,7 @@ static s32 usb_hid = -1;
 
 static void *usb_alloc(size_t sz)
 {
+	if (usb_hid < 0) usb_hid = iosCreateHeap(16384);
 	if (usb_hid < 0) usb_hid = iosCreateHeap(8192);
 	if (usb_hid >= 0) {
 		void *p = iosAlloc(usb_hid, (s32)((sz + 31u) & ~31u));
@@ -167,6 +173,9 @@ static ureq_t *alloc_kbd_req(int slot, u32 gen)
 			kreq_pool[i].slot = slot;
 			kreq_pool[i].gen = gen;
 			memset(kreq_pool[i].buf, 0, sizeof(kreq_pool[i].buf));
+#ifdef HW_RVL
+			DCFlushRange(kreq_pool[i].buf, 32);
+#endif
 			return &kreq_pool[i];
 		}
 	}
@@ -421,14 +430,21 @@ static s32 kbd_removal_cb(s32 result, void *usrdata)
 static void apply_kbd_packet(ukbd_t *k, s32 result, const u8 *buf)
 {
 	k->result = result;
-	if (result >= 8) {
+	k->last_rc = result;
+	if (result >= 0) {
 		k->cb_ok++;
+		int rlen = (result == 0 || result >= 8) ? 8 : (int)result;
+		k->last_len = rlen;
+		u8 pkt[8];
+		memset(pkt, 0, sizeof(pkt));
+		memcpy(pkt, buf, (size_t)rlen);
+		memcpy(k->last_rpt, pkt, 8);
 		u8 next_tail = (u8)((k->rx_tail + 1u) % KBD_RING_CAP);
 		if (next_tail != k->rx_head) {
-			memcpy(k->rx_ring[k->rx_tail], buf, 8);
+			memcpy(k->rx_ring[k->rx_tail], pkt, 8);
 			k->rx_tail = next_tail;
 		}
-	} else if (result < 0) {
+	} else {
 		k->cb_err++;
 		k->last_err = result;
 	}
@@ -439,6 +455,9 @@ static s32 kbd_read_req_cb(s32 result, void *usrdata)
 {
 	ureq_t *req = (ureq_t *)usrdata;
 	if (!req) return 0;
+#ifdef HW_RVL
+	DCInvalidateRange(req->buf, 32);
+#endif
 	int slot = req->slot;
 	if (slot >= 0 && slot < MAXKBDS) {
 		ukbd_t *k = &kbds[slot];
@@ -452,12 +471,16 @@ static s32 kbd_read_req_cb(s32 result, void *usrdata)
 static void drop_kbd(ukbd_t *k)
 {
 	s32 fd = k->fd;
+	u8 ep = k->ep;
 	k->used = 0;
 	k->gen = ++next_gen;
 	k->pending = 0;
 	k->removed = 0;
 	k->fd = -1;
-	if (fd != -1) USB_CloseDevice(&fd);
+	if (fd != -1) {
+		USB_ClearHalt(fd, ep);
+		USB_CloseDevice(&fd);
+	}
 	u32 keep_gen = k->gen;
 	memset(k, 0, sizeof(*k));
 	k->fd = -1;
@@ -621,22 +644,23 @@ static void try_open(usb_device_entry *de)
 	s32 fail_rc = 0;
 	u8 ep = 0, out_ep = 0; u16 mps = 0;
 	int kbd_iface = -1;
-	u8 kbd_ep = 0; u16 kbd_mps = 0;
+	u8 kbd_ep = 0, kbd_cfg = 0, kbd_alt = 0;
 
 	usb_configurationdesc *cfg = &udd.configurations[0];
 	for (int i = 0; i < cfg->bNumInterfaces && kind < 0; i++) {
 		usb_interfacedesc *id = &cfg->interfaces[i];
 
 		/* Detect standard USB HID boot-protocol keyboard (wired & 2.4 GHz dongles) */
-		if (id->bInterfaceClass == USB_CLASS_HID && id->bInterfaceProtocol == 1) {
+		if (id->bInterfaceClass == USB_CLASS_HID && id->bInterfaceProtocol == USB_PROTOCOL_KEYBOARD) {
 			if (kbd_iface < 0) {
 				for (int e = 0; e < id->bNumEndpoints; e++) {
 					usb_endpointdesc *ed = &id->endpoints[e];
 					if ((ed->bmAttributes & 3) == USB_ENDPOINT_INTERRUPT &&
 					    (ed->bEndpointAddress & USB_ENDPOINT_IN)) {
 						kbd_iface = id->bInterfaceNumber;
+						kbd_cfg = cfg->bConfigurationValue;
+						kbd_alt = id->bAlternateSetting;
 						kbd_ep = ed->bEndpointAddress;
-						kbd_mps = ed->wMaxPacketSize;
 						break;
 					}
 				}
@@ -698,9 +722,42 @@ static void try_open(usb_device_entry *de)
 
 	if (kind < 0 && kbd_iface >= 0 && kb) {
 		retry_clear(de);
-		/* Request HID Boot Protocol (wValue=0) and SET_IDLE(0); ignore non-fatal stalls */
-		USB_WriteCtrlMsg(fd, 0x21, 0x0B, 0x0000, (u16)kbd_iface, 0, NULL);
-		USB_WriteCtrlMsg(fd, 0x21, 0x0A, 0x0000, (u16)kbd_iface, 0, NULL);
+
+		/* Match libogc libwiikeyboard/usbkeyboard.c proven IOS58 init sequence:
+		 * 1) Check/set USB configuration and alternate interface when needed.
+		 * 2) Query GET_PROTOCOL into a 32-byte-aligned IOS heap buffer first;
+		 *    only send SET_PROTOCOL(0) if not already in Boot Protocol.
+		 * 3) Deliberately omit SET_IDLE(0) — libwiikeyboard does not send it and
+		 *    Semico (1a2c) composite keyboards stall/silence EP 0x81 on SET_IDLE(0).
+		 */
+		u8 conf = 0;
+		s32 cfg_rc = USB_GetConfiguration(fd, &conf);
+		if (cfg_rc >= 0 && kbd_cfg != 0 && conf != kbd_cfg)
+			cfg_rc = USB_SetConfiguration(fd, kbd_cfg);
+		if (kbd_alt != 0)
+			USB_SetAlternativeInterface(fd, (u8)kbd_iface, kbd_alt);
+
+		s32 proto_rc = -1;
+		s32 set_proto_rc = 0;
+		int cur_proto = -1;
+		u8 *pbuf = (u8 *)usb_alloc(32);
+		if (pbuf) {
+			memset(pbuf, 0xFF, 32);
+#ifdef HW_RVL
+			DCFlushRange(pbuf, 32);
+#endif
+			proto_rc = USB_WriteCtrlMsg(fd, USB_REQTYPE_INTERFACE_GET, USB_REQ_GETPROTOCOL,
+			                            0, (u16)kbd_iface, 1, pbuf);
+#ifdef HW_RVL
+			DCInvalidateRange(pbuf, 32);
+#endif
+			if (proto_rc >= 0) cur_proto = (int)pbuf[0];
+			usb_free(pbuf);
+		}
+		if (cur_proto != 0) {
+			set_proto_rc = USB_WriteCtrlMsg(fd, USB_REQTYPE_INTERFACE_SET, USB_REQ_SETPROTOCOL,
+			                                0, (u16)kbd_iface, 0, NULL);
+		}
 
 		u32 kgen = ++next_gen;
 		memset(kb, 0, sizeof(*kb));
@@ -712,8 +769,14 @@ static void try_open(usb_device_entry *de)
 		kb->pid = de->pid;
 		kb->iface = kbd_iface;
 		kb->ep = kbd_ep;
-		kb->len = (kbd_mps >= 8 && kbd_mps <= 64) ? kbd_mps : 8;
+		kb->len = 8; /* Fixed 8-byte Boot Protocol reads (matches usbkeyboard.c) */
+		kb->cfg_rc = cfg_rc;
+		kb->proto_rc = proto_rc;
+		kb->set_proto_rc = set_proto_rc;
+		kb->proto = cur_proto;
 		kb->result = 0;
+		kb->last_rc = 0;
+		kb->last_len = 0;
 		kb->pending = 0;
 		kb->removed = 0;
 		kb->err_streak = 0;
@@ -1182,10 +1245,10 @@ int usbpad_read(void)
 			usbkey_feed_report(rep, 8);
 		}
 		if (!kb->pending) {
-			if (kb->result > 0) {
+			if (kb->result >= 0) {
 				kb->err_streak = 0;
 				kb->result = 0;
-			} else if (kb->result < 0) {
+			} else {
 				s32 err = kb->result;
 				kb->result = 0;
 				kb->err_streak++;
@@ -1199,9 +1262,13 @@ int usbpad_read(void)
 			ureq_t *req = alloc_kbd_req(i, kb->gen);
 			if (req) {
 				kb->pending = 1;
-				if (USB_ReadIntrMsgAsync(kb->fd, kb->ep, kb->len, req->buf, kbd_read_req_cb, req) < 0) {
+				s32 rrc = USB_ReadIntrMsgAsync(kb->fd, kb->ep, 8, req->buf, kbd_read_req_cb, req);
+				if (rrc < 0) {
 					req->in_flight = 0;
 					kb->pending = 0;
+					kb->cb_err++;
+					kb->last_err = rrc;
+					kb->last_rc = rrc;
 					kb->err_streak++;
 					if (kb->err_streak >= MAX_ERR_STREAK) {
 						drop_kbd(kb);
@@ -1280,9 +1347,11 @@ int usbpad_diag(char *out, size_t out_sz)
 
 	for (int d = 0; d < cnt && d < 16; d++) {
 		usb_device_entry *de = &list[d];
-		int slot = -1;
+		int slot = -1, kslot = -1;
 		for (int i = 0; i < MAXPADS; i++)
 			if (pads[i].used && same_key(pads[i].dev_id, pads[i].vid, pads[i].pid, de)) { slot = i; break; }
+		for (int i = 0; i < MAXKBDS; i++)
+			if (kbds[i].used && same_key(kbds[i].dev_id, kbds[i].vid, kbds[i].pid, de)) { kslot = i; break; }
 		const char *rej = "";
 		s32 rej_rc = 0;
 		for (int i = 0; i < nrejected; i++)
@@ -1296,9 +1365,9 @@ int usbpad_diag(char *out, size_t out_sz)
 				}
 		}
 		dputf(out, out_sz, &pos,
-		      "%s{\"id\":%d,\"vid\":\"%04x\",\"pid\":\"%04x\",\"slot\":%d,\"rej\":\"%s\",\"rej_rc\":%d}",
+		      "%s{\"id\":%d,\"vid\":\"%04x\",\"pid\":\"%04x\",\"slot\":%d,\"kslot\":%d,\"rej\":\"%s\",\"rej_rc\":%d}",
 		      d ? "," : "", (int)de->device_id, (unsigned)de->vid, (unsigned)de->pid,
-		      slot, rej, (int)rej_rc);
+		      slot, kslot, rej, (int)rej_rc);
 	}
 
 	dputf(out, out_sz, &pos, "],\"pads\":[");
@@ -1326,11 +1395,16 @@ int usbpad_diag(char *out, size_t out_sz)
 		ukbd_t *kb = &kbds[i];
 		if (!kb->used) continue;
 		dputf(out, out_sz, &pos,
-		      "%s{\"slot\":%d,\"id\":%d,\"vid\":\"%04x\",\"pid\":\"%04x\",\"if\":%d,\"ep\":\"%02x\","
-		      "\"pend\":%d,\"ok\":%u,\"err\":%u,\"lerr\":%d}",
+		      "%s{\"slot\":%d,\"id\":%d,\"vid\":\"%04x\",\"pid\":\"%04x\",\"if\":%d,\"ep\":\"%02x\",\"len\":%u,"
+		      "\"pend\":%d,\"ok\":%u,\"err\":%u,\"lerr\":%d,\"last_rc\":%d,\"last_len\":%d,"
+		      "\"cfg_rc\":%d,\"proto\":%d,\"proto_rc\":%d,\"set_proto_rc\":%d,\"last_rpt\":\"",
 		      nk++ ? "," : "", i, (int)kb->dev_id, (unsigned)kb->vid, (unsigned)kb->pid,
-		      kb->iface, kb->ep, kb->pending, (unsigned)kb->cb_ok, (unsigned)kb->cb_err,
-		      (int)kb->last_err);
+		      kb->iface, kb->ep, (unsigned)kb->len, kb->pending,
+		      (unsigned)kb->cb_ok, (unsigned)kb->cb_err, (int)kb->last_err,
+		      (int)kb->last_rc, kb->last_len,
+		      (int)kb->cfg_rc, kb->proto, (int)kb->proto_rc, (int)kb->set_proto_rc);
+		dput_hex(out, out_sz, &pos, kb->last_rpt, 8);
+		dputf(out, out_sz, &pos, "\"}");
 	}
 	dputf(out, out_sz, &pos, "]}");
 	return (int)pos;
@@ -1357,10 +1431,14 @@ void usbpad_shutdown(void)
 	for (int i = 0; i < MAXKBDS; i++) {
 		if (!kbds[i].used) continue;
 		s32 fd = kbds[i].fd;
+		u8 ep = kbds[i].ep;
 		kbds[i].used = 0;
 		kbds[i].gen = ++next_gen;
 		kbds[i].fd = -1;
-		if (fd != -1) USB_CloseDevice(&fd);
+		if (fd != -1) {
+			USB_ClearHalt(fd, ep);
+			USB_CloseDevice(&fd);
+		}
 		u32 keep_gen = kbds[i].gen;
 		memset(&kbds[i], 0, sizeof(kbds[i]));
 		kbds[i].fd = -1;

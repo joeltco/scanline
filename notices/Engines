@@ -1,11 +1,11 @@
-Scanline 2.5.0 • Download Missing Engines
+Scanline 2.5.1 • Download Missing Engines
 
 All 31 destinations require the listed size and SHA-256 for installation.
 The public endpoint is
-https://github.com/joeltco/scanline/releases/download/v2.5.0/<sha256>.dol
+https://github.com/joeltco/scanline/releases/download/v2.5.1/<sha256>.dol
 
 All 31/31 destinations (25 unique MEM1-safe Wii DOL builds) are pinned and
-served directly from signed GitHub release v2.5.0 with zero rotating
+served directly from signed GitHub release v2.5.1 with zero rotating
 Libretro nightly buildbot dependencies and zero GPLv3 RetroArch conflicts:
   - EDuke32, NBlood, VoidSW: clean-room MIT scanline-fps-host
     (`scanline-fps-host-src.tar.gz` + `nblood-libretro-src.tar.gz`; see
@@ -22,13 +22,13 @@ Libretro nightly buildbot dependencies and zero GPLv3 RetroArch conflicts:
     `bluemsx-libretro-src.tar.gz`, `genesis-plus-gx-libretro-src.tar.gz`;
     see notices/Scanline-Retro-Host, STELLA2014_LICENSE.txt,
     BLUEMSX_LICENSE.txt, and GENPLUSGX_LICENSE.txt)
-No engine DOL is included in Scanline-2.5.0-SD.zip.
+No engine DOL is included in Scanline-2.5.1-SD.zip.
 
 Bundled WiiWare 240p helper:
    apps/menu240/gecko-boot.dol (613248 bytes, SHA-256
    538a5bb5a09d250527a1cfa032c59568f6558448e2f523d793be53504e060210) is
    Scanline's 100% clean-room GPLv2 helper (sl_multidol + sl_gct_handler,
-   zero legacy Gecko OS binary blobs) bundled inside Scanline-2.5.0-SD.zip
+   zero legacy Gecko OS binary blobs) bundled inside Scanline-2.5.1-SD.zip
    and accompanied by gecko-boot-clean-src.tar.gz (see notices/Video).
 
 Installation

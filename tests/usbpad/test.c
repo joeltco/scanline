@@ -335,6 +335,92 @@ int main(void) {
 		CHECK("Coexist: shutdown closes both pad & kbd", fake_close_calls, 2);
 		memset(pads, 0, sizeof pads);
 		memset(kbds, 0, sizeof kbds);
+
+		/* Semico 1a2c:831b IOS58 init sequence (matches libogc usbkeyboard.c):
+		 * - GET_PROTOCOL queried before SET_PROTOCOL(0)
+		 * - SET_IDLE(0) NEVER sent
+		 * - Fixed 8-byte boot-protocol interrupt reads even if wMaxPacketSize != 8
+		 * - Clean result handling (result==8, result==0 IOS58 IPC_OK, short packets) + re-arm
+		 * - usbpad_diag() exposes last_rc, last_len, last_rpt
+		 */
+		{
+			usb_endpointdesc ked = { 7, 5, 0x81, USB_ENDPOINT_INTERRUPT, 16 /* >8 to verify fixed 8B */, 10 };
+			usb_interfacedesc kid = { 9, 4, 0, 0, 1, USB_CLASS_HID, USB_SUBCLASS_BOOT, USB_PROTOCOL_KEYBOARD, 0, NULL, 0, &ked };
+			usb_configurationdesc kcfg = { 9, 2, 34, 1, 1, 0, 0xA0, 50, &kid };
+			usb_device_entry semico = { 1966114, 0x1a2c, 0x831b, 0 };
+
+			/* Case 1: device starts in Report Protocol (1) -> GET_PROTOCOL then SET_PROTOCOL(0), NO SET_IDLE */
+			fake_usb_reset();
+			fake_open_ok = 1;
+			fake_get_cfg_val = 0; /* force USB_SetConfiguration */
+			fake_get_proto_val = 1;
+			fake_get_proto_rc = 1;
+			memset(&fake_devdesc, 0, sizeof fake_devdesc);
+			fake_devdesc.idVendor = 0x1a2c;
+			fake_devdesc.idProduct = 0x831b;
+			fake_devdesc.bNumConfigurations = 1;
+			fake_devdesc.configurations = &kcfg;
+			fake_dev_list[0] = semico;
+			fake_dev_list_cnt = 1;
+
+			usbpad_init();
+			usbpad_read();
+			CHECK("Semico opened in kbds[0]", usbpad_kbd_count(), 1);
+			CHECK("Semico USB_SetConfiguration called", fake_set_cfg_calls, 1);
+			CHECK("Semico sent exactly 2 ctrl msgs", fake_ctrl_count, 2);
+			CHECK("Semico ctrl[0] is GET_PROTOCOL", fake_ctrl_log[0].bmRequestType == USB_REQTYPE_INTERFACE_GET && fake_ctrl_log[0].bmRequest == USB_REQ_GETPROTOCOL, 1);
+			CHECK("Semico ctrl[1] is SET_PROTOCOL(0)", fake_ctrl_log[1].bmRequestType == USB_REQTYPE_INTERFACE_SET && fake_ctrl_log[1].bmRequest == USB_REQ_SETPROTOCOL && fake_ctrl_log[1].wValue == 0, 1);
+			int saw_set_idle = 0;
+			for (int ci = 0; ci < fake_ctrl_count; ci++)
+				if (fake_ctrl_log[ci].bmRequest == USB_REQ_SETIDLE) saw_set_idle = 1;
+			CHECK("Semico NEVER sends SET_IDLE(0)", saw_set_idle, 0);
+			CHECK("Semico fixed 8-byte boot read", fake_last_intr_len, 8);
+			CHECK("Semico read ep 0x81", fake_last_intr_ep, 0x81);
+			CHECK("Semico buf 32-byte aligned", ((uintptr_t)fake_last_intr_buf & 31u) == 0, 1);
+
+			/* Simulate IOS58 completing 8-byte report ('h' = 0x0B) */
+			u8 rpt_h[8] = { 0x00, 0x00, 0x0B, 0, 0, 0, 0, 0 };
+			memcpy(fake_last_intr_buf, rpt_h, 8);
+			fake_last_intr_cb(8, fake_last_intr_usr);
+			usbpad_read();
+			CHECK("Semico 'h' decoded via usbpad_read", usbkey_pop(&ev) && ev.ch == 'h', 1);
+			CHECK("Semico re-armed after result=8", fake_intr_read_calls, 2);
+
+			/* Simulate IOS58 returning result=0 (IPC_OK) with report ('i' = 0x0C) */
+			u8 rpt_i[8] = { 0x00, 0x00, 0x0C, 0, 0, 0, 0, 0 };
+			memcpy(fake_last_intr_buf, rpt_i, 8);
+			fake_last_intr_cb(0, fake_last_intr_usr);
+			usbpad_read();
+			CHECK("Semico 'i' decoded on result=0", usbkey_pop(&ev) && ev.ch == 'i', 1);
+			CHECK("Semico re-armed after result=0", fake_intr_read_calls, 3);
+
+			/* Verify usbpad_diag() exposes last_rc, last_len, last_rpt */
+			char diag[2048];
+			usbpad_diag(diag, sizeof diag);
+			CHECK("Diag has 1a2c:831b kslot=0", strstr(diag, "\"kslot\":0") != NULL, 1);
+			CHECK("Diag has last_rc:0", strstr(diag, "\"last_rc\":0") != NULL, 1);
+			CHECK("Diag has last_len:8", strstr(diag, "\"last_len\":8") != NULL, 1);
+			CHECK("Diag has last_rpt hex", strstr(diag, "\"last_rpt\":\"00000c0000000000\"") != NULL, 1);
+
+			fake_clear_halt_calls = 0;
+			usbpad_shutdown();
+			CHECK("Semico shutdown clears halt", fake_clear_halt_calls, 1);
+
+			/* Case 2: device already in Boot Protocol (0) -> GET_PROTOCOL only, NO SET_PROTOCOL, NO SET_IDLE */
+			fake_usb_reset();
+			fake_open_ok = 1;
+			fake_get_cfg_val = 1;
+			fake_get_proto_val = 0;
+			fake_get_proto_rc = 1;
+			fake_dev_list[0] = semico;
+			fake_dev_list_cnt = 1;
+			usbpad_init();
+			usbpad_read();
+			CHECK("BootProto=0 skips SET_PROTOCOL", fake_ctrl_count, 1);
+			CHECK("BootProto=0 only called GET_PROTOCOL", fake_ctrl_log[0].bmRequest == USB_REQ_GETPROTOCOL, 1);
+			usbpad_shutdown();
+			fake_usb_reset();
+		}
 	}
 	printf(fails ? "\n%d FAILED\n" : "\nALL PASS\n", fails);
 	return fails != 0;
