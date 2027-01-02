@@ -8,7 +8,7 @@ import os
 PORTS = {
     'apps/WiiStation_Ver3.2/boot.dol': '2557e337c08eb8085deb8e8499df03c8f2a355ccb71d62fa7c2596cff93e6cc7',
     'apps/fceugx/boot.dol': '06348038bb0ade86e2eb383c1fcd217dea864fe8bd39c579e57d58a68f64f3b1',
-    'apps/genplus-gx/boot.dol': '07626429c0fee2fd40e7d2f06b9d15cda8deebdf74fd32389c012fe80866db69',
+    'apps/genplus-gx/boot.dol': '43538166a29af163d92652df789e8156929dcd5b9d89b7e9b4ae31aa70c68215',
     'apps/menu240/gecko-boot.dol': '538a5bb5a09d250527a1cfa032c59568f6558448e2f523d793be53504e060210',
     'apps/retroarch-a2600/stella2014_libretro_wii.dol': '9602670d88c8ab78c9667bcd5b5f02be858ad590ae01e1f910be4bb78b1ff328',
     'apps/retroarch-a5200/atari800_libretro_wii.dol': 'f2c58763fa0f1209149b46b54bff2725c121b692dc8183d367f70faa92c593d7',

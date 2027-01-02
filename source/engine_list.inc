@@ -7,7 +7,7 @@
 {"VOIDSW", "sd:/apps/retroarch-pcfps/voidsw_libretro_wii.dol", "33b91cb13996cc5a019951eedf53e8156de60be347765659a6b37348b791b0ed", 3090432, NULL},
 {"WIISTATION", "sd:/apps/WiiStation_Ver3.2/boot.dol", "2557e337c08eb8085deb8e8499df03c8f2a355ccb71d62fa7c2596cff93e6cc7", 3062368, NULL},
 {"FCEUGX", "sd:/apps/fceugx/boot.dol", "06348038bb0ade86e2eb383c1fcd217dea864fe8bd39c579e57d58a68f64f3b1", 4514912, NULL},
-{"GENPLUSGX", "sd:/apps/genplus-gx/boot.dol", "07626429c0fee2fd40e7d2f06b9d15cda8deebdf74fd32389c012fe80866db69", 4622176, NULL},
+{"GENPLUSGX", "sd:/apps/genplus-gx/boot.dol", "43538166a29af163d92652df789e8156929dcd5b9d89b7e9b4ae31aa70c68215", 4762880, NULL},
 {"STELLA2014", "sd:/apps/retroarch-a2600/stella2014_libretro_wii.dol", "9602670d88c8ab78c9667bcd5b5f02be858ad590ae01e1f910be4bb78b1ff328", 2396064, NULL},
 {"ATARI800", "sd:/apps/retroarch-a5200/atari800_libretro_wii.dol", "f2c58763fa0f1209149b46b54bff2725c121b692dc8183d367f70faa92c593d7", 9897600, NULL},
 {"PROSYSTEM", "sd:/apps/retroarch-a7800/prosystem_libretro_wii.dol", "086ca628736f21e708111ab638bd5da668e43f7e6a326120851f456eb9eb1055", 9346144, NULL},
