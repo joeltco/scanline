@@ -19,5 +19,5 @@ if __name__=='__main__':
     assert f'"{v//10000}.{v//100%100}.{v%100}"' in h
     payload=Path('scanline.dol').read_bytes()
     Path('dist').mkdir(exist_ok=True)
-    Path('dist/scanline.sig').write_bytes(manifest(key,payload,v,'Scanline 2.5.2: Lounge Wrap & Clean USB Pad'))
+    Path('dist/scanline.sig').write_bytes(manifest(key,payload,v,'Scanline 2.5.3: Neo Geo 240p VM & Arcade Fix'))
     Path('dist/scanline.dol').write_bytes(payload)

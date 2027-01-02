@@ -38,7 +38,7 @@ sd.update(defaults())
 sd.update({d+"/":b"" for d in folders()})
 artifacts = [Path('dist/scanline.dol'),Path('dist/scanline.sig')]
 for kind, files in [('source',source), ('SD',sd)]:
-    path = Path(f'dist/Scanline-2.5.2-{kind}.zip')
+    path = Path(f'dist/Scanline-2.5.3-{kind}.zip')
     with zipfile.ZipFile(path,'w',zipfile.ZIP_DEFLATED) as z:
         for name,data in files.items():
             check(name,data)

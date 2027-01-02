@@ -1,11 +1,11 @@
-Scanline 2.5.2 • Download Missing Engines
+Scanline 2.5.3 • Download Missing Engines
 
 All 31 destinations require the listed size and SHA-256 for installation.
 The public endpoint is
-https://github.com/joeltco/scanline/releases/download/v2.5.2/<sha256>.dol
+https://github.com/joeltco/scanline/releases/download/v2.5.3/<sha256>.dol
 
 All 31/31 destinations (25 unique MEM1-safe Wii DOL builds) are pinned and
-served directly from signed GitHub release v2.5.2 with zero rotating
+served directly from signed GitHub release v2.5.3 with zero rotating
 Libretro nightly buildbot dependencies and zero GPLv3 RetroArch conflicts:
   - EDuke32, NBlood, VoidSW: clean-room MIT scanline-fps-host
     (`scanline-fps-host-src.tar.gz` + `nblood-libretro-src.tar.gz`; see
@@ -22,13 +22,13 @@ Libretro nightly buildbot dependencies and zero GPLv3 RetroArch conflicts:
     `bluemsx-libretro-src.tar.gz`, `genesis-plus-gx-libretro-src.tar.gz`;
     see notices/Scanline-Retro-Host, STELLA2014_LICENSE.txt,
     BLUEMSX_LICENSE.txt, and GENPLUSGX_LICENSE.txt)
-No engine DOL is included in Scanline-2.5.2-SD.zip.
+No engine DOL is included in Scanline-2.5.3-SD.zip.
 
 Bundled WiiWare 240p helper:
    apps/menu240/gecko-boot.dol (613248 bytes, SHA-256
    538a5bb5a09d250527a1cfa032c59568f6558448e2f523d793be53504e060210) is
    Scanline's 100% clean-room GPLv2 helper (sl_multidol + sl_gct_handler,
-   zero legacy Gecko OS binary blobs) bundled inside Scanline-2.5.2-SD.zip
+   zero legacy Gecko OS binary blobs) bundled inside Scanline-2.5.3-SD.zip
    and accompanied by gecko-boot-clean-src.tar.gz (see notices/Video).
 
 Installation
@@ -39,7 +39,7 @@ MSX/MSX2, and SMS/Game Gear. It creates missing configuration, bezel
 overlay, and GCT files and keeps personal files untouched.
 After confirmation it downloads missing assets over HTTPS, syncs them and
 checks size and SHA-256 from disk. Only previously identified legacy or
-prior v2.4.1–v2.4.6 downloads are offered as REPAIR and retained with a
+prior v2.4.1–v2.5.2 downloads are offered as REPAIR and retained with a
 .previous suffix on success. Unknown files are never overwritten.
 
 Required size and SHA-256 by destination
@@ -56,15 +56,15 @@ GENPLUSGX 4622176 07626429c0fee2fd40e7d2f06b9d15cda8deebdf74fd32389c012fe80866db
 STELLA2014 2396064 9602670d88c8ab78c9667bcd5b5f02be858ad590ae01e1f910be4bb78b1ff328 apps/retroarch-a2600/stella2014_libretro_wii.dol
 ATARI800 9897600 f2c58763fa0f1209149b46b54bff2725c121b692dc8183d367f70faa92c593d7 apps/retroarch-a5200/atari800_libretro_wii.dol
 PROSYSTEM 9346144 086ca628736f21e708111ab638bd5da668e43f7e6a326120851f456eb9eb1055 apps/retroarch-a7800/prosystem_libretro_wii.dol
-TATE-CPS1 2747552 220e0517639c3ff454265fd9b96e59678cad33db1d325d7ee4754a063b9f44a1 apps/retroarch-arcade-tate/fbalpha2012_cps1_libretro_wii.dol
-TATE-CPS2 2574144 8346b6a60e919fe2bbf9eebaff4884b7d31526e01b42de96e05a2018cfe65b34 apps/retroarch-arcade-tate/fbalpha2012_cps2_libretro_wii.dol
-TATE-FBA 12821024 2cdc6c3e001df95b27c0cd36d3ec7fd39370c69a591dc3785df510f6632a5bd7 apps/retroarch-arcade-tate/fbalpha2012_libretro_wii.dol
-TATE-MAME 2862048 4b4c8e238fad1e562b78f103e1ca8a034e1523213a8ca7d366c254072345fc0e apps/retroarch-arcade-tate/mame2003_plus_libretro_wii.dol
-CPS1 2747552 220e0517639c3ff454265fd9b96e59678cad33db1d325d7ee4754a063b9f44a1 apps/retroarch-arcade/fbalpha2012_cps1_libretro_wii.dol
-CPS2 2574144 8346b6a60e919fe2bbf9eebaff4884b7d31526e01b42de96e05a2018cfe65b34 apps/retroarch-arcade/fbalpha2012_cps2_libretro_wii.dol
-FBA 12821024 2cdc6c3e001df95b27c0cd36d3ec7fd39370c69a591dc3785df510f6632a5bd7 apps/retroarch-arcade/fbalpha2012_libretro_wii.dol
-NEOGEO 2496928 113ec6bfcce515294decc858a0fb95928477d63c60345442eb64bc4020156c81 apps/retroarch-arcade/fbalpha2012_neogeo_libretro_wii.dol
-MAME2003+ 2862048 4b4c8e238fad1e562b78f103e1ca8a034e1523213a8ca7d366c254072345fc0e apps/retroarch-arcade/mame2003_plus_libretro_wii.dol
+TATE-CPS1 2747456 894743b54ad8bf1ff62a621dc8976086908bba433af4b6bc71dcafe0e810ffb8 apps/retroarch-arcade-tate/fbalpha2012_cps1_libretro_wii.dol
+TATE-CPS2 2573984 09d6bd76c0dc3483b2b964d3c30e926a0dc0fb936dba10b60d683c82ef18a4ef apps/retroarch-arcade-tate/fbalpha2012_cps2_libretro_wii.dol
+TATE-FBA 12820896 bc57d17dc4d44cb3d566cd37cfe84bd2164acdb8e69859c184c926c8ae54b2f4 apps/retroarch-arcade-tate/fbalpha2012_libretro_wii.dol
+TATE-MAME 2861920 5fc4a422477fd8c226c56a4a5aed25d3b137f6b8d0c0b8de65e35f42d055e5c0 apps/retroarch-arcade-tate/mame2003_plus_libretro_wii.dol
+CPS1 2747456 894743b54ad8bf1ff62a621dc8976086908bba433af4b6bc71dcafe0e810ffb8 apps/retroarch-arcade/fbalpha2012_cps1_libretro_wii.dol
+CPS2 2573984 09d6bd76c0dc3483b2b964d3c30e926a0dc0fb936dba10b60d683c82ef18a4ef apps/retroarch-arcade/fbalpha2012_cps2_libretro_wii.dol
+FBA 12820896 bc57d17dc4d44cb3d566cd37cfe84bd2164acdb8e69859c184c926c8ae54b2f4 apps/retroarch-arcade/fbalpha2012_libretro_wii.dol
+NEOGEO 2494752 c8f1abbf627ec47ad107a4c5b45a15d2cf3c7bb75e1e1c53c28f3838dfcec5ff apps/retroarch-arcade/fbalpha2012_neogeo_libretro_wii.dol
+MAME2003+ 2861920 5fc4a422477fd8c226c56a4a5aed25d3b137f6b8d0c0b8de65e35f42d055e5c0 apps/retroarch-arcade/mame2003_plus_libretro_wii.dol
 GAMEGEAR 4608064 cf47a37d81daabc1c67ed09e35dda781073744dd58cccebc1a4ed33fc8b65086 apps/retroarch-gamegear/genesis_plus_gx_libretro_wii.dol
 HANDY 9624160 81234ba783bf6dc80b6b822883b8d793c5ad47c9ce4487fc0e70412e29e4c196 apps/retroarch-lynx/handy_libretro_wii.dol
 MSX 2235744 664bf9243906bde51c01225bbeefe7d6e09bc8383b0ee3e5a01fea7e9b5bc04a apps/retroarch-msx/bluemsx_libretro_wii.dol
