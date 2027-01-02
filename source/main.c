@@ -149,6 +149,22 @@ static void flip(void)
 	fb = xfb[cur_xfb] + y_off * (rmode->fbWidth / 2);
 }
 
+/* Blank VI and clear both XFBs to YCbCr black (COLOR_BLACK = 0x10801080)
+   before shutting down or loading another DOL over MEM1. Without this,
+   app_booter's BSS memset(0) and section copies overwrite Scanline's live
+   MEM1 XFB while VI is still scanning it, producing a bright-green
+   (0x00000000 YCbCr) blotch before every game load. */
+static void video_blackout(void)
+{
+	if (!rmode || !xfb[0] || !xfb[1]) return;
+	VIDEO_SetBlack(true);
+	VIDEO_ClearFrameBuffer(rmode, xfb[0], COLOR_BLACK);
+	VIDEO_ClearFrameBuffer(rmode, xfb[1], COLOR_BLACK);
+	VIDEO_Flush();
+	VIDEO_WaitVSync();
+	if (rmode->viTVMode & VI_NON_INTERLACE) VIDEO_WaitVSync();
+}
+
 static inline void px_put(int x, int y, u32 v)
 {
 	if (rot90) {
@@ -2463,6 +2479,7 @@ static void shutdown_io(void)
    The booter is copied last so no live allocation or stack can clobber it. */
 static void jump_to_booter(void)
 {
+	video_blackout();
 	SYS_ResetSystem(SYS_SHUTDOWN, 0, 0);
 	IRQ_Disable();
 	memcpy(BOOTER_ADDR, app_booter_bin, app_booter_bin_size);
@@ -2568,6 +2585,7 @@ static const char *launch_entry(entry_t *e)
 static void go_wii_menu(void)
 {
 	shutdown_io();
+	video_blackout();
 	vu8 *m = (vu8 *)0x8132FFFB;
 	m[0] = 'P'; m[1] = 'u'; m[2] = 'n'; m[3] = 'e';
 	DCFlushRange((void *)0x8132FFE0, 0x40);
@@ -2586,10 +2604,12 @@ static void go_hbc(void)
 		if (ES_GetStoredTMDSize(ids[i], &sz) < 0) continue;
 		splash("HOMEBREW CHANNEL", NULL);
 		shutdown_io();
+		video_blackout();
 		WII_LaunchTitle(ids[i]);
 		exit(0); /* only returns on failure */
 	}
 	shutdown_io();
+	video_blackout();
 	exit(0);
 }
 
@@ -2728,6 +2748,7 @@ static void wiilink_service(void)
 		save_state(false);
 		splash(to_menu ? "WII MENU" : "WIILINK REBOOT", NULL);
 		shutdown_io();
+		video_blackout();
 		SYS_ResetSystem(to_menu ? SYS_RETURNTOMENU : SYS_RESTART, 0, 0);
 	} else if (act == WL_ACT_LAUNCH) {
 		command_t cmd = {0};
@@ -3214,6 +3235,7 @@ static void do_action(entry_t *e)
 		power_arm_timer = 0;
 		save_state(false);
 		shutdown_io();
+		video_blackout();
 		SYS_ResetSystem(SYS_HOTRESET, 0, 0);
 		break;
 	case A_POWEROFF:
@@ -3226,6 +3248,7 @@ static void do_action(entry_t *e)
 		power_arm_timer = 0;
 		save_state(false);
 		shutdown_io();
+		video_blackout();
 		SYS_ResetSystem(SYS_POWEROFF, 0, 0);
 		break;
 	}
@@ -3410,13 +3433,14 @@ int main(int argc, char **argv)
 
 	unsigned idle = 0;
 	for (;;) {
-		if (power_req) { save_state(false); shutdown_io(); SYS_ResetSystem(SYS_POWEROFF, 0, 0); }
+		if (power_req) { save_state(false); shutdown_io(); video_blackout(); SYS_ResetSystem(SYS_POWEROFF, 0, 0); }
 		if (reset_req) {
 			save_state(false);
 			command_t cmd = {0};
 			if (sd_ok && command_add(&cmd, "sd:/apps/" SELF_DIR "/boot.dol"))
 				launch_dol(&cmd, false);
 			shutdown_io();
+			video_blackout();
 			SYS_ResetSystem(SYS_HOTRESET, 0, 0);
 		}
 
