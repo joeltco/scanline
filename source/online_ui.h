@@ -4,7 +4,6 @@
 #include "online_client.h"
 #include "online_patch.h"
 #include "online_store.h"
-#include "usbkey.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -266,7 +265,6 @@ typedef struct {
     int  quickchat_sel;
     int  osk_r, osk_c;
     bool osk_shift;
-    bool kb_connected;
     unsigned lounge_poll_ticks;
 
     /* Toast / status message */
@@ -331,9 +329,12 @@ bool online_ui_send_chat_line(online_ui_t *ui, const char *raw_line, bool allow_
 bool online_ui_autocomplete_chat(online_ui_t *ui);
 bool online_ui_is_typing(const online_ui_t *ui);
 
+/* Word-wrap chat text across multiple lines for 240p CHAT window */
+int online_ui_wrap_chat_lines(const char *text, int first_max_w, int cont_max_w,
+                              char out_lines[][ONLINE_LOUNGE_TEXT_MAX], int max_out);
+
 /* Pure input step (returns true if a network action was performed or state changed) */
 void online_ui_handle_input(online_ui_t *ui, int keys, bool allow_network);
-void online_ui_handle_key(online_ui_t *ui, const usbkey_event_t *ev, bool allow_network);
 
 /* Render current screen (+ active popup) strictly within 16px CRT safe bounds */
 void online_ui_draw(const online_ui_t *ui, online_canvas_t *c);

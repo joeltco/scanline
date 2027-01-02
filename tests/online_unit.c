@@ -2393,7 +2393,7 @@ static void test_lounge_v1_client_irc_and_240p_ui(void)
     assert(online_lounge_mute_remove(&ml, "TROLL99"));
     assert(online_lounge_msg_visible(&ml, &m_troll));
 
-    /* 4. Interactive Lounge UI: USB keyboard typing, Tab autocomplete, Quick-Chat, OSK, [ROOM] jump, ONLINE ping/join */
+    /* 4. Interactive Lounge UI: autocomplete, chat word-wrap (Horiz & TATE), Quick-Chat, OSK, [ROOM] jump, ONLINE ping/join */
     uint32_t fb[ONLINE_W * ONLINE_H];
     online_canvas_t canvas;
     online_canvas_init(&canvas, fb, true);
@@ -2404,38 +2404,66 @@ static void test_lounge_v1_client_irc_and_240p_ui(void)
     online_ui_load_demo_lounge_state(ui, "lounge-chat");
     assert(ui->tab == ONLINE_TAB_CHAT);
 
+    /* Autocomplete helper (for commands & @nick pings) */
     ui->chat_focus_history = false;
-    ui->chat_input[0] = 0; ui->chat_cursor = 0;
-    const char *s_cmd = "/ni";
-    for (const char *p = s_cmd; *p; p++) {
-        usbkey_event_t ev = { .kind = USBKEY_CHAR, .ch = *p };
-        online_ui_handle_key(ui, &ev, false);
-    }
-    usbkey_event_t ev_tab = { .kind = USBKEY_TAB };
-    online_ui_handle_key(ui, &ev_tab, false);
+    strcpy(ui->chat_input, "/ni");
+    ui->chat_cursor = 3;
+    assert(online_ui_autocomplete_chat(ui));
     assert(strcmp(ui->chat_input, "/nick ") == 0);
 
-    usbkey_event_t ev_esc = { .kind = USBKEY_ESC };
-    online_ui_handle_key(ui, &ev_esc, false);
-    assert(ui->chat_input[0] == 0);
-    const char *s_at = "@cr";
-    for (const char *p = s_at; *p; p++) {
-        usbkey_event_t ev = { .kind = USBKEY_CHAR, .ch = *p };
-        online_ui_handle_key(ui, &ev, false);
-    }
-    online_ui_handle_key(ui, &ev_tab, false);
+    strcpy(ui->chat_input, "@cr");
+    ui->chat_cursor = 3;
+    assert(online_ui_autocomplete_chat(ui));
     assert(strcmp(ui->chat_input, "@CRT_KID ") == 0);
-    const char *s_gg = "GGs!";
-    for (const char *p = s_gg; *p; p++) {
-        usbkey_event_t ev = { .kind = USBKEY_CHAR, .ch = *p };
-        online_ui_handle_key(ui, &ev, false);
-    }
+
     int prev_cnt = ui->lobby_chat.count;
-    usbkey_event_t ev_ent = { .kind = USBKEY_ENTER };
-    online_ui_handle_key(ui, &ev_ent, false);
-    assert(ui->chat_input[0] == 0);
+    assert(online_ui_send_chat_line(ui, "@CRT_KID GGs!", false));
     assert(ui->lobby_chat.count == prev_cnt + 1);
     assert(strcmp(ui->lobby_chat.msgs[ui->lobby_chat.count - 1].text, "@CRT_KID GGs!") == 0);
+
+    /* Chat word-wrapping unit test: long [NEWS] & chat lines wrap cleanly without clipping */
+    {
+        const char *news = "v2.5.2 LIVE: Scanline Lounge chat word-wrap fix & rock-solid USB controller support \xe2\x80\x94 Check for Updates!";
+        char lines[12][ONLINE_LOUNGE_TEXT_MAX];
+        /* Horizontal CHAT box: line_w = 276, [NEWS] pw = 37 -> first=239, cont=268 */
+        int nh = online_ui_wrap_chat_lines(news, 239, 268, lines, 12);
+        assert(nh >= 2 && nh <= 4);
+        assert(strstr(lines[0], "v2.5.2 LIVE:") != NULL);
+        assert(strstr(lines[nh - 1], "Updates!") != NULL);
+        /* Reassemble words to verify zero dropped characters */
+        char joined[256] = {0};
+        for (int li = 0; li < nh; li++) {
+            assert(lines[li][0] != ' ');
+            if (li > 0) strcat(joined, " ");
+            strcat(joined, lines[li]);
+        }
+        assert(strcmp(joined, news) == 0);
+
+        /* TATE CHAT box: line_w = 196, [NEWS] pw = 37 -> first=159, cont=188 */
+        int nt = online_ui_wrap_chat_lines(news, 159, 188, lines, 12);
+        assert(nt >= 3 && nt <= 5);
+        assert(strstr(lines[0], "v2.5.2 LIVE:") != NULL);
+        assert(strstr(lines[nt - 1], "Updates!") != NULL);
+        joined[0] = 0;
+        for (int li = 0; li < nt; li++) {
+            assert(lines[li][0] != ' ');
+            if (li > 0) strcat(joined, " ");
+            strcat(joined, lines[li]);
+        }
+        assert(strcmp(joined, news) == 0);
+
+        /* Unbreakable long token hard-breaks cleanly with zero infinite loop or loss */
+        const char *longtok = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        int nl = online_ui_wrap_chat_lines(longtok, 120, 120, lines, 12);
+        assert(nl >= 3);
+        size_t total_len = 0;
+        for (int li = 0; li < nl; li++) total_len += strlen(lines[li]);
+        assert(total_len == strlen(longtok));
+
+        /* Very narrow first line (long prefix) cleanly moves whole first word to line 1 */
+        int np = online_ui_wrap_chat_lines("SUPERMARIO WORLD", 20, 180, lines, 12);
+        assert(np == 2 && lines[0][0] == 0 && strcmp(lines[1], "SUPERMARIO WORLD") == 0);
+    }
 
     assert(online_ui_send_chat_line(ui, "/who", false));
     assert(strstr(ui->lobby_chat.msgs[ui->lobby_chat.count - 1].text, "CRT_KID") != NULL);
@@ -2444,6 +2472,7 @@ static void test_lounge_v1_client_irc_and_240p_ui(void)
     assert(online_ui_send_chat_line(ui, "/unmute CRT_KID", false));
     assert(!online_lounge_is_muted(&ui->mute_list, "CRT_KID"));
 
+    /* Quick-Chat wheel (X / OK_ONE) */
     online_ui_handle_input(ui, OK_ONE, false);
     assert(ui->popup == ONLINE_POPUP_QUICKCHAT);
     prev_cnt = ui->lobby_chat.count;
@@ -2451,14 +2480,32 @@ static void test_lounge_v1_client_irc_and_240p_ui(void)
     assert(ui->popup == ONLINE_POPUP_NONE && ui->lobby_chat.count == prev_cnt + 1);
     assert(strcmp(ui->lobby_chat.msgs[ui->lobby_chat.count - 1].text, "GGs!") == 0);
 
+    /* 240p On-Screen Keyboard (A / OK_A): lowercase, shift uppercase, backspace, send */
     ui->chat_focus_history = false;
+    ui->chat_input[0] = 0; ui->chat_cursor = 0;
     online_ui_handle_input(ui, OK_A, false);
     assert(ui->popup == ONLINE_POPUP_OSK);
     ui->osk_r = 1; ui->osk_c = 0; /* 'q' */
     online_ui_handle_input(ui, OK_A, false);
     assert(strcmp(ui->chat_input, "q") == 0);
+    online_ui_handle_input(ui, OK_ONE, false); /* toggle SHIFT */
+    assert(ui->osk_shift == true);
+    online_ui_handle_input(ui, OK_A, false); /* 'Q' */
+    assert(strcmp(ui->chat_input, "qQ") == 0);
+    online_ui_handle_input(ui, OK_MINUS, false); /* DEL/backspace */
+    assert(strcmp(ui->chat_input, "q") == 0);
     online_ui_handle_input(ui, OK_PLUS, false); /* SEND */
     assert(ui->popup == ONLINE_POPUP_NONE && ui->chat_input[0] == 0);
+
+    /* Multi-line wrapped history scroll + [ROOM] jump */
+    online_ui_load_demo_lounge_state(ui, "lounge-chat");
+    ui->chat_focus_history = false;
+    online_ui_handle_input(ui, OK_UP, false);
+    assert(ui->chat_focus_history && ui->chat_sel == ui->lobby_chat.count - 1);
+    for (int step = 0; step < 12; step++) online_ui_handle_input(ui, OK_UP, false);
+    assert(ui->chat_sel == 0);
+    online_ui_draw(ui, &canvas);
+    assert_safe_bounds("lounge-chat-scrolled-top", &canvas);
 
     online_ui_load_demo_lounge_state(ui, "lounge-chat");
     ui->chat_focus_history = true;
@@ -2500,7 +2547,7 @@ static void test_lounge_v1_client_irc_and_240p_ui(void)
 
     online_ui_free(ui);
     free(ui);
-    puts("[PASS] Scanline Lounge v1 JSON, ring buffer, IRC cmds, mute, USB KB, Quick-Chat, OSK, [ROOM] jump & Horiz/TATE 16px safe bounds");
+    puts("[PASS] Scanline Lounge v1 JSON, ring buffer, IRC cmds, mute, chat wrap, Quick-Chat, OSK, [ROOM] jump & Horiz/TATE 16px safe bounds");
 }
 
 int main(void)

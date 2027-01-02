@@ -25,7 +25,7 @@ If you use a Nintendo Wii as a 240p CRT emulation box, you probably know the pai
 I built **Scanline** (`v2.5.0`) to be a dedicated **native 240p NTSC CRT launcher** for the Wii Homebrew Channel:
 
 - **True 240p NTSC, Deflicker-Off (`DF:OFF`)**: Every menu screen, modal, and emulator profile runs in true 240p progressive NTSC with the Wii deflicker filter disabled, strict **16px overscan safe area** so nothing gets cut off on consumer CRTs, and exact **1:1 224-in-240** vertical centering for arcade games.
-- **Scanline Lounge (240p Lobby Chat & Roster)**: Built-in 3-tab CRT social hub (`ROOMS` | `CHAT` | `ONLINE`) with live `#lobby` / `#room` IRC chat, server `[NEWS]` announcements, live player roster with direct room-join/invite jumps, plug-and-play IOS58 USB keyboard support, Quick-Chat wheel, and a compact 240p on-screen keyboard — all inside the 16px CRT safe border in both Horizontal and 90° TATE modes.
+- **Scanline Lounge (240p Lobby Chat & Roster)**: Built-in 3-tab CRT social hub (`ROOMS` | `CHAT` | `ONLINE`) with live `#lobby` / `#room` IRC chat, server `[NEWS]` announcements, live player roster with direct room-join/invite jumps, Quick-Chat wheel, and a compact 240p on-screen keyboard — all inside the 16px CRT safe border in both Horizontal and 90° TATE modes.
 - **Rotated 90° TATE Mode**: Dedicated native `240×320` portrait UI for vertical CRT setups — including rotated TATE-only online lobbies and waiting rooms for vertical shmups (FBA2012, CPS1/CPS2, MAME2003+).
 - **Scanline Online Netplay**: Play **NES, SNES, Genesis, and Arcade (+ TATE)** online directly from real Wii hardware on your CRT. Pick any game in your library and hit **PLAY ONLINE** for locked-game room setup (no re-picking ROMs), share a 4-character room code, and verify matching ROMs by SHA-256.
 - **`.ips` / `.bps` Mod Picker in RAM**: Keep clean base ROMs and drop translations or ROM hacks in `sd:/patches/<system>/` — Scanline soft-patches in RAM offline or in modded online lobbies.
@@ -50,13 +50,13 @@ Happy to answer any questions about the 240p video pipeline, TATE centering, or 
 Hey r/WiiHacks! Sharing **Scanline v2.5.0**, an open-source (GPLv2) standalone Homebrew Channel launcher built specifically for playing retro consoles, arcade sets, PC FPS ports, and 240p WiiWare on a **Nintendo Wii hooked up to a 240p CRT** (or 240p-capable scaler).
 
 ### Key Features in v2.5.0
-- **Scanline Lounge v1 (240p Lobby Chat & Roster)**: 3-tab CRT social hub (`ROOMS` | `CHAT` | `ONLINE`) with live `#lobby` & `#room` IRC chat, gold `[NEWS]` announcements, live player roster with direct room joins/invites, plug-and-play IOS58 USB HID keyboard support, Quick-Chat wheel, and a compact 240p on-screen keyboard (works in both Horizontal and 90° TATE modes).
+- **Scanline Lounge v1 (240p Lobby Chat & Roster)**: 3-tab CRT social hub (`ROOMS` | `CHAT` | `ONLINE`) with live `#lobby` & `#room` IRC chat, gold `[NEWS]` announcements, live player roster with direct room joins/invites, Quick-Chat wheel, and a compact 240p on-screen keyboard (works in both Horizontal and 90° TATE modes).
 - **Standalone HBC App — Zero NAND Writes**: Just extract `Scanline-2.5.0-SD.zip` to your FAT32 SD card root and launch from Homebrew Channel. No cIOS changes, no channel installation, and optional Priiloader autoboot stays 100% manual.
 - **31/31 Pinned Auto-Installing Engines on Wii**: Head to **System → Download Missing Engines** to automatically download and SHA-256 verify all **31 pinned engine destinations** (25 unique MEM1-safe DOLs, including 8 netplay builds and clean-room MIT builds for EDuke32, NBlood, VoidSW, MAME 2003-Plus, Stella 2014, blueMSX, and Genesis Plus GX SMS/Game Gear) directly from signed GitHub releases over BearSSL TLS 1.2.
 - **Scanline Online Netplay (NES, SNES, Genesis, Arcade + TATE)**: Browse live lobbies or press **PLAY ONLINE** straight from any game for locked-game room creation, 4-character room codes, ping indicators, and SHA-256 ROM matching.
 - **Rotated 90° TATE Online Lobby**: Native rotated `240×320` lobby & waiting room for vertical CRT shmups.
 - **Offline & Online `.ips` / `.bps` Mod Picker**: Drop patches in `sd:/patches/<system>/` and soft-patch in RAM without duplicating or modifying base ROMs.
-- **Universal IOS58 Controller & Keyboard Support**: Works with Wii Remote, Classic Controller, GameCube controller, standard USB gamepads (`Select` / `-` / `Z` switches between Games and System), and plug-and-play USB HID keyboards for Lounge chat.
+- **Universal IOS58 Controller Support**: Works with Wii Remote, Classic Controller, GameCube controller, and standard USB gamepads (`Select` / `-` / `Z` switches between Games and System).
 - **Signed In-App Updates with Rollback**: P-256 cryptographically verified updates over TLS 1.2 with automatic trial rollback if unconfirmed.
 - **Unlimited Fast ROM Scanning**: Scans thousands of ROMs cleanly across systems with lazy on-demand SHA-256 indexing.
 
@@ -92,14 +92,14 @@ Feedback, bug reports, and CRT test reports are very welcome!
 
 [SIZE=4][B]Highlights (v2.5.0)[/B][/SIZE]
 [LIST]
-[*][B]Scanline Lounge v1 (240p Lobby Chat & Roster)[/B] — 3-tab CRT social hub ([CODE]ROOMS[/CODE] | [CODE]CHAT[/CODE] | [CODE]ONLINE[/CODE]) with live [CODE]#lobby[/CODE] & [CODE]#room[/CODE] IRC chat, server [CODE][NEWS][/CODE] announcements, plug-and-play IOS58 USB keyboard support, Quick-Chat wheel, and a compact 240p on-screen keyboard in both Horizontal and 90° TATE modes.
+[*][B]Scanline Lounge v1 (240p Lobby Chat & Roster)[/B] — 3-tab CRT social hub ([CODE]ROOMS[/CODE] | [CODE]CHAT[/CODE] | [CODE]ONLINE[/CODE]) with live [CODE]#lobby[/CODE] & [CODE]#room[/CODE] IRC chat, server [CODE][NEWS][/CODE] announcements, Quick-Chat wheel, and a compact 240p on-screen keyboard in both Horizontal and 90° TATE modes.
 [*][B]True 240p NTSC Deflicker-Off[/B] — Strict 16px CRT overscan safe area, silent title screen, and exact 1:1 224-in-240 vertical centering for arcade games.
 [*][B]Scanline Online Netplay[/B] — NES (FCEUGX), SNES (SNES9XGX), Genesis (GenPlusGX), and Arcade + TATE (5 clean-room MIT netplay DOLs). Includes locked-game [B]PLAY ONLINE[/B] room setup straight from any title, 4-char room codes, and SHA-256 ROM matching.
 [*][B]Rotated 90° TATE Mode[/B] — Native 240×320 portrait lobby and waiting room for vertical CRT shmups.
 [*][B].IPS / .BPS Mod Picker[/B] — Place translations or ROM hacks in [CODE]sd:/patches/<system>/[/CODE] to soft-patch in RAM offline or in modded online lobbies.
 [*][B]31/31 Pinned Auto-Installing Engines[/B] — Open [B]System → Download Missing Engines[/B] on your Wii to fetch and SHA-256 verify all 31 pinned engine destinations (25 unique MEM1-safe DOLs) from signed GitHub releases over BearSSL TLS 1.2.
 [*][B]Signed Updates with Trial Rollback[/B] — Automatic non-blocking P-256 signed updates over TLS 1.2 with automatic rollback if unconfirmed.
-[*][B]Universal IOS58 Controls & USB Keyboard[/B] — Wii Remote, Classic Controller, GameCube controller, USB pads, and plug-and-play USB HID keyboards.
+[*][B]Universal IOS58 Controls[/B] — Wii Remote, Classic Controller, GameCube controller, and standard USB pads.
 [*][B]WiiWare 240p Support[/B] — Clean-room GPLv2 [CODE]gecko-boot.dol[/CODE] helper bundled for US Mega Man 9 ([CODE]WR9E[/CODE]), Mega Man 10 ([CODE]WRXE[/CODE]), and Final Fantasy IV: The After Years ([CODE]WF4E[/CODE]).
 [/LIST]
 
@@ -136,7 +136,7 @@ Feedback, bug reports, and CRT test reports are very welcome!
 | download    = https://github.com/joeltco/scanline/releases/latest
 | website     = https://joeltco.github.io/scanline/
 | source      = https://github.com/joeltco/scanline
-| peripherals = {{Wiimote}} {{ClassicController}} {{GCNController}} {{USBKeyboard}} {{FrontSD}} {{WiFi}}
+| peripherals = {{Wiimote}} {{ClassicController}} {{GCNController}} {{FrontSD}} {{WiFi}}
 | hbc         = 1
 }}
 
@@ -144,7 +144,7 @@ Feedback, bug reports, and CRT test reports are very welcome!
 
 == Features ==
 * '''True 240p NTSC (Deflicker-Off)''': Runs the launcher UI and configured emulator profiles in progressive 240p with strict 16px CRT overscan bounds and 1:1 224-in-240 vertical centering for arcade games.
-* '''Scanline Lounge (240p Lobby Chat & Roster)''': 3-tab CRT social hub (<code>ROOMS</code> | <code>CHAT</code> | <code>ONLINE</code>) with live <code>#lobby</code> and <code>#room</code> IRC chat, server <code>[NEWS]</code> announcements, plug-and-play IOS58 USB HID keyboard input, Quick-Chat wheel, and a compact 240p on-screen keyboard in both Horizontal and 90° TATE modes.
+* '''Scanline Lounge (240p Lobby Chat & Roster)''': 3-tab CRT social hub (<code>ROOMS</code> | <code>CHAT</code> | <code>ONLINE</code>) with live <code>#lobby</code> and <code>#room</code> IRC chat, server <code>[NEWS]</code> announcements, Quick-Chat wheel, and a compact 240p on-screen keyboard in both Horizontal and 90° TATE modes.
 * '''Scanline Online Netplay''': Supports online play for NES, SNES, Sega Genesis, and Arcade (horizontal and TATE) across 8 netplay-enabled Wii emulator DOLs with SHA-256 ROM matching, 4-character room codes, and direct locked-game room creation.
 * '''Rotated 90° TATE Mode''': Native 240×320 rotated UI for vertical CRT shmups, including TATE-only online lobbies and waiting rooms.
 * '''.IPS / .BPS Mod Picker''': Soft-patches ROM hacks and fan translations in RAM from <code>sd:/patches/&lt;system&gt;/</code> without modifying base ROMs (works both offline and online).

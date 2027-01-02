@@ -13,7 +13,6 @@ int  usbpad_ready(int slot); /* non-zero once slot has an open pad with at least
 int  usbpad_slot_keys(int slot); /* mapped K_* keys for a single slot */
 unsigned usbpad_buttons(int slot); /* raw digital buttons for the opening screen */
 int  usbpad_count(void);
-int  usbpad_kbd_count(void);
 void usbpad_record_boot(int boot_ios, int boot_ven, int boot_hid, int reloaded);
 int  usbpad_diag(char *out, size_t out_sz);
 void usbpad_shutdown(void);

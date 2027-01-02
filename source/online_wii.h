@@ -208,14 +208,6 @@ static void run_online_menu_ex(enum core host_core, const char *host_title,
 
 		online_ui_handle_input(ui, k, !is_demo);
 
-		/* Drain IOS58 USB HID boot-protocol keyboard events into Lounge UI */
-		{
-			usbkey_event_t kev;
-			while (usbkey_pop(&kev)) {
-				online_ui_handle_key(ui, &kev, !is_demo);
-			}
-		}
-
 		if (!is_demo && ui->connected) {
 			if (ui->authenticated && ui->in_room && ++ui->poll_ticks >= 90) {
 				ui->poll_ticks = 0;

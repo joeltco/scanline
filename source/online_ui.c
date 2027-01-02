@@ -270,18 +270,32 @@ static int c_narrow_step(unsigned char ch)
     return 6;
 }
 
+static int c_narrow_next_glyph(const char *s, unsigned char *ch_out)
+{
+    unsigned char ch = (unsigned char)s[0];
+    if (ch == 0xc2 && (unsigned char)s[1] == 0xb7) {
+        *ch_out = 0xb7;
+        return 2;
+    }
+    if (ch == 0xe2 && (unsigned char)s[1] == 0x80) {
+        unsigned char b2 = (unsigned char)s[2];
+        if (b2 == 0x93 || b2 == 0x94) { *ch_out = '-';  return 3; }
+        if (b2 == 0x98 || b2 == 0x99) { *ch_out = '\''; return 3; }
+        if (b2 == 0x9c || b2 == 0x9d) { *ch_out = '"';  return 3; }
+        if (b2 == 0xa2)               { *ch_out = 0xb7; return 3; }
+    }
+    *ch_out = (unsigned char)toupper(ch);
+    return 1;
+}
+
 static int c_narrow_width(const char *s)
 {
     int w = 0;
-    for (; s && *s; s++) {
-        unsigned char ch = (unsigned char)*s;
-        /* Treat UTF-8 middle dot 0xC2 0xB7 as single middot */
-        if (ch == 0xc2 && (unsigned char)s[1] == 0xb7) {
-            w += 3;
-            s++;
-            continue;
-        }
+    while (s && *s) {
+        unsigned char ch = 0;
+        int n = c_narrow_next_glyph(s, &ch);
         w += c_narrow_step(ch);
+        s += n;
     }
     return w > 0 ? w - 1 : 0;
 }
@@ -315,14 +329,9 @@ static void c_narrow_raw(online_canvas_t *c, int x, int y, const char *s, int co
 
     int start_x = x;
     uint32_t px = pcol(c, col);
-    for (; s && *s; s++) {
-        unsigned char ch = (unsigned char)*s;
-        if (ch == 0xc2 && (unsigned char)s[1] == 0xb7) {
-            ch = 0xb7;
-            s++;
-        } else {
-            ch = (unsigned char)toupper(ch);
-        }
+    while (s && *s) {
+        unsigned char ch = 0;
+        int n = c_narrow_next_glyph(s, &ch);
         int step = c_narrow_step(ch);
         if (max_w > 0 && (x - start_x) + step > max_w) break;
 
@@ -370,6 +379,7 @@ static void c_narrow_raw(online_canvas_t *c, int x, int y, const char *s, int co
                     if (cols[i] & (1u << j)) c_put_raw(c, x + i, y + j, px);
         }
         x += step;
+        s += n;
     }
 }
 
@@ -1336,54 +1346,216 @@ static void draw_lounge_news_banner(const online_ui_t *ui, online_canvas_t *c,
     c_narrow_clipped(c, x + 34, y + 3, ann, OP_GOLD_HI, true, w - 38);
 }
 
+#define CHAT_WRAP_MAX_ROWS    256
+#define CHAT_WRAP_CONT_INDENT 8
+
+typedef struct {
+    uint8_t msg_vis_idx;
+    uint8_t sub_line;
+    uint8_t offset;
+    uint8_t len;
+} chat_wrap_row_t;
+
+typedef struct {
+    char pfx[44];
+    int pfx_col;
+    int txt_col;
+    bool pfx_shadow;
+} lounge_msg_fmt_t;
+
+static void format_lounge_msg_style(const online_ui_t *ui, const lounge_msg_t *m,
+                                    bool highlighted, lounge_msg_fmt_t *out)
+{
+    bool is_self = (ui->profile.tag[0] && !strcasecmp(m->nick, ui->profile.tag));
+    if (m->kind == LOUNGE_MSG_NEWS) {
+        snprintf(out->pfx, sizeof out->pfx, "[NEWS] ");
+        out->pfx_col = OP_GOLD;
+        out->txt_col = OP_GOLD_HI;
+        out->pfx_shadow = highlighted;
+    } else if (m->kind == LOUNGE_MSG_ROOM) {
+        snprintf(out->pfx, sizeof out->pfx, "[ROOM] ");
+        out->pfx_col = OP_CYAN;
+        out->txt_col = highlighted ? OP_SELTXT : OP_CYAN;
+        out->pfx_shadow = true;
+    } else if (m->kind == LOUNGE_MSG_INVITE) {
+        snprintf(out->pfx, sizeof out->pfx, "[INV] %s: ", m->nick[0] ? m->nick : "HOST");
+        out->pfx_col = OP_CYAN;
+        out->txt_col = highlighted ? OP_SELTXT : OP_GOLD_HI;
+        out->pfx_shadow = true;
+    } else if (m->kind == LOUNGE_MSG_ACTION) {
+        snprintf(out->pfx, sizeof out->pfx, "* %s ", m->nick[0] ? m->nick : "PLAYER");
+        out->pfx_col = OP_ORANGE;
+        out->txt_col = OP_GOLD;
+        out->pfx_shadow = highlighted;
+    } else if (m->kind == LOUNGE_MSG_SYS) {
+        snprintf(out->pfx, sizeof out->pfx, "* ");
+        out->pfx_col = OP_MUTED;
+        out->txt_col = highlighted ? OP_TEXT : OP_DIM;
+        out->pfx_shadow = false;
+    } else {
+        snprintf(out->pfx, sizeof out->pfx, "<%s> ", m->nick[0] ? m->nick : "PLAYER");
+        out->pfx_col = is_self ? OP_GOLD : OP_GREEN_HI;
+        out->txt_col = highlighted ? OP_SELTXT : OP_TEXT;
+        out->pfx_shadow = highlighted;
+    }
+}
+
+static int wrap_text_spans(const char *text, int first_max_w, int cont_max_w,
+                           uint8_t *out_off, uint8_t *out_len, int max_out)
+{
+    if (max_out <= 0) return 0;
+    if (!text || !text[0]) {
+        out_off[0] = 0;
+        out_len[0] = 0;
+        return 1;
+    }
+
+    int count = 0;
+    const char *p = text;
+    while (*p && count < max_out) {
+        int avail = (count == 0) ? first_max_w : cont_max_w;
+        if (count > 0) {
+            while (*p == ' ') p++;
+            if (!*p) break;
+        }
+        if (avail <= 0) {
+            if (count == 0 && cont_max_w > 0 && count + 1 < max_out) {
+                out_off[count] = (uint8_t)(p - text);
+                out_len[count] = 0;
+                count++;
+                continue;
+            }
+            avail = 24;
+        }
+
+        const char *q = p;
+        const char *last_space = NULL;
+        int w = 0;
+        while (*q) {
+            unsigned char ch = 0;
+            int n = c_narrow_next_glyph(q, &ch);
+            int step = c_narrow_step(ch);
+            if (w + step > avail) break;
+            if (ch == ' ') last_space = q;
+            w += step;
+            q += n;
+        }
+
+        const char *span_end = q;
+        const char *next_p = q;
+        if (*q != '\0') {
+            if (last_space && last_space > p) {
+                span_end = last_space;
+                while (span_end > p && span_end[-1] == ' ') span_end--;
+                next_p = last_space;
+                while (*next_p == ' ') next_p++;
+            } else if (count == 0 && first_max_w < cont_max_w && count + 1 < max_out) {
+                /* If first word doesn't fit after a long prefix, check whether it fits on line 1 */
+                const char *wend = p;
+                int word_w = 0;
+                while (*wend && *wend != ' ') {
+                    unsigned char ch = 0;
+                    int n = c_narrow_next_glyph(wend, &ch);
+                    word_w += c_narrow_step(ch);
+                    wend += n;
+                }
+                if (word_w <= cont_max_w) {
+                    span_end = p;
+                    next_p = p;
+                } else if (q == p) {
+                    unsigned char ch = 0;
+                    int n = c_narrow_next_glyph(p, &ch);
+                    span_end = p + n;
+                    next_p = span_end;
+                }
+            } else if (q == p) {
+                unsigned char ch = 0;
+                int n = c_narrow_next_glyph(p, &ch);
+                span_end = p + n;
+                next_p = span_end;
+            }
+        }
+
+        out_off[count] = (uint8_t)(p - text);
+        out_len[count] = (uint8_t)(span_end - p);
+        count++;
+        p = next_p;
+    }
+    return count > 0 ? count : 1;
+}
+
+int online_ui_wrap_chat_lines(const char *text, int first_max_w, int cont_max_w,
+                              char out_lines[][ONLINE_LOUNGE_TEXT_MAX], int max_out)
+{
+    uint8_t offs[16], lens[16];
+    if (!out_lines || max_out <= 0) return 0;
+    int cap = max_out > 16 ? 16 : max_out;
+    int n = wrap_text_spans(text, first_max_w, cont_max_w, offs, lens, cap);
+    for (int i = 0; i < n; i++) {
+        size_t l = lens[i];
+        if (l >= ONLINE_LOUNGE_TEXT_MAX) l = ONLINE_LOUNGE_TEXT_MAX - 1;
+        if (text && l > 0) memcpy(out_lines[i], text + offs[i], l);
+        out_lines[i][l] = 0;
+    }
+    return n;
+}
+
+static int build_chat_wrap_rows(const online_ui_t *ui, const lounge_ring_t *ring,
+                                const int *vis_idx, int vis_cnt, bool tate,
+                                chat_wrap_row_t out_rows[CHAT_WRAP_MAX_ROWS],
+                                int msg_first_row[ONLINE_LOUNGE_MAX_MSGS],
+                                int msg_last_row[ONLINE_LOUNGE_MAX_MSGS])
+{
+    int sw = (tate ? ONLINE_TATE_SAFE_X1 : ONLINE_SAFE_X1) -
+             (tate ? ONLINE_TATE_SAFE_X0 : ONLINE_SAFE_X0);
+    int line_w = sw - 12;
+    int bw = tate ? 30 : 38;
+    int cur_sel = ui->chat_sel;
+    if (cur_sel < 0) cur_sel = 0;
+    if (cur_sel >= vis_cnt) cur_sel = vis_cnt > 0 ? vis_cnt - 1 : 0;
+
+    int total = 0;
+    for (int i = 0; i < vis_cnt && total < CHAT_WRAP_MAX_ROWS; i++) {
+        const lounge_msg_t *m = &ring->msgs[vis_idx[i]];
+        bool is_sel = (ui->chat_focus_history && i == cur_sel);
+        bool joinable = ((m->kind == LOUNGE_MSG_ROOM || m->kind == LOUNGE_MSG_INVITE) &&
+                         m->room_id[0] != 0);
+        lounge_msg_fmt_t fmt;
+        format_lounge_msg_style(ui, m, is_sel, &fmt);
+        int pw = c_narrow_width(fmt.pfx) + 2;
+        int first_line_w = (is_sel && joinable) ? (line_w - (bw + 4)) : line_w;
+        int first_max_w = first_line_w - pw;
+        int cont_max_w = line_w - CHAT_WRAP_CONT_INDENT;
+        if (cont_max_w < 24) cont_max_w = 24;
+
+        uint8_t offs[12], lens[12];
+        int max_take = CHAT_WRAP_MAX_ROWS - total;
+        if (max_take > 12) max_take = 12;
+        int n = wrap_text_spans(m->text, first_max_w, cont_max_w, offs, lens, max_take);
+        if (msg_first_row) msg_first_row[i] = total;
+        for (int s = 0; s < n && total < CHAT_WRAP_MAX_ROWS; s++) {
+            out_rows[total].msg_vis_idx = (uint8_t)i;
+            out_rows[total].sub_line = (uint8_t)s;
+            out_rows[total].offset = offs[s];
+            out_rows[total].len = lens[s];
+            total++;
+        }
+        if (msg_last_row) msg_last_row[i] = total > 0 ? total - 1 : 0;
+    }
+    return total;
+}
+
 static void draw_lounge_msg_line(const online_ui_t *ui, online_canvas_t *c,
                                  int x, int y, int max_w,
                                  const lounge_msg_t *m, bool highlighted)
 {
     if (!m || max_w <= 12) return;
-    int cx = x;
-    int rem = max_w;
-    bool is_self = (ui->profile.tag[0] && !strcasecmp(m->nick, ui->profile.tag));
-
-    if (m->kind == LOUNGE_MSG_NEWS) {
-        const char *pfx = "[NEWS] ";
-        int pw = c_narrow_width(pfx) + 2;
-        c_narrow(c, cx, y, pfx, OP_GOLD, highlighted);
-        cx += pw; rem -= pw;
-        if (rem > 6) c_narrow_clipped(c, cx, y, m->text, OP_GOLD_HI, highlighted, rem);
-    } else if (m->kind == LOUNGE_MSG_ROOM) {
-        const char *pfx = "[ROOM] ";
-        int pw = c_narrow_width(pfx) + 2;
-        c_narrow(c, cx, y, pfx, OP_CYAN, true);
-        cx += pw; rem -= pw;
-        if (rem > 6) c_narrow_clipped(c, cx, y, m->text, highlighted ? OP_SELTXT : OP_CYAN, highlighted, rem);
-    } else if (m->kind == LOUNGE_MSG_INVITE) {
-        char pfx[40];
-        snprintf(pfx, sizeof pfx, "[INV] %s: ", m->nick[0] ? m->nick : "HOST");
-        int pw = c_narrow_width(pfx) + 2;
-        c_narrow_clipped(c, cx, y, pfx, OP_CYAN, true, rem);
-        cx += pw; rem -= pw;
-        if (rem > 6) c_narrow_clipped(c, cx, y, m->text, highlighted ? OP_SELTXT : OP_GOLD_HI, highlighted, rem);
-    } else if (m->kind == LOUNGE_MSG_ACTION) {
-        char pfx[32];
-        snprintf(pfx, sizeof pfx, "* %s ", m->nick[0] ? m->nick : "PLAYER");
-        int pw = c_narrow_width(pfx) + 2;
-        c_narrow_clipped(c, cx, y, pfx, OP_ORANGE, highlighted, rem);
-        cx += pw; rem -= pw;
-        if (rem > 6) c_narrow_clipped(c, cx, y, m->text, OP_GOLD, highlighted, rem);
-    } else if (m->kind == LOUNGE_MSG_SYS) {
-        const char *pfx = "* ";
-        int pw = c_narrow_width(pfx) + 2;
-        c_narrow(c, cx, y, pfx, OP_MUTED, false);
-        cx += pw; rem -= pw;
-        if (rem > 6) c_narrow_clipped(c, cx, y, m->text, highlighted ? OP_TEXT : OP_DIM, highlighted, rem);
-    } else {
-        char pfx[28];
-        snprintf(pfx, sizeof pfx, "<%s> ", m->nick[0] ? m->nick : "PLAYER");
-        int pw = c_narrow_width(pfx) + 2;
-        c_narrow_clipped(c, cx, y, pfx, is_self ? OP_GOLD : OP_GREEN_HI, highlighted, rem);
-        cx += pw; rem -= pw;
-        if (rem > 6) c_narrow_clipped(c, cx, y, m->text, highlighted ? OP_SELTXT : OP_TEXT, highlighted, rem);
+    lounge_msg_fmt_t fmt;
+    format_lounge_msg_style(ui, m, highlighted, &fmt);
+    int pw = c_narrow_width(fmt.pfx) + 2;
+    c_narrow_clipped(c, x, y, fmt.pfx, fmt.pfx_col, fmt.pfx_shadow, max_w);
+    if (max_w - pw > 6) {
+        c_narrow_clipped(c, x + pw, y, m->text, fmt.txt_col, highlighted, max_w - pw);
     }
 }
 
@@ -1930,7 +2102,7 @@ static void draw_chat_input_bar(const online_ui_t *ui, online_canvas_t *c,
 
     c_narrow(c, x + 5, y + 6, ">", focused ? OP_GOLD_HI : OP_MUTED, true);
 
-    const char *hint = ui->kb_connected ? "ENT" : "A:OSK";
+    const char *hint = "A:OSK";
     int hw = c_narrow_width(hint) + 8;
     if (hw < 24) hw = 24;
     c_micro_badge(c, x + w - hw - 3, y + (h - 11) / 2, hw, 11, hint,
@@ -1946,9 +2118,9 @@ static void draw_chat_input_bar(const online_ui_t *ui, online_canvas_t *c,
     if (cur > len) cur = len;
 
     if (len == 0) {
-        c_narrow_clipped(c, text_x, y + 6,
-                         ui->kb_connected ? "TYPE MESSAGE OR /CMD..." : "PRESS A TO TYPE OR X QUICK-CHAT",
-                         OP_MUTED, false, max_tw);
+        const char *ph = "PRESS A TO TYPE OR X QUICK-CHAT";
+        if (c_narrow_width(ph) > max_tw) ph = "A: TYPE \xc2\xb7 X: QUICK-CHAT";
+        c_narrow_clipped(c, text_x, y + 6, ph, OP_MUTED, false, max_tw);
         if (focused && ((ui->frame / 20u) & 1u) == 0u) {
             c_fill(c, text_x, y + 5, 2, 9, OP_GOLD_HI);
         }
@@ -2000,9 +2172,6 @@ static void draw_chat_common(const online_ui_t *ui, online_canvas_t *c, bool tat
                   on_room ? OP_CYAN_BG : OP_BAND_LO,
                   on_room ? OP_CYAN : (ui->in_room ? OP_LINE : OP_SUBLINE),
                   on_room ? OP_WHITE : (ui->in_room ? OP_TEXT : OP_MUTED));
-    if (ui->kb_connected) {
-        c_micro_badge(c, sx0 + 92, 33, 20, 10, "KB", OP_GREEN_BG, OP_GREEN, OP_GREEN_HI);
-    }
 
     char stat[32];
     if (ui->toast_timer > 0 && ui->toast[0]) {
@@ -2029,47 +2198,71 @@ static void draw_chat_common(const online_ui_t *ui, online_canvas_t *c, bool tat
                         on_room ? "#ROOM CHAT READY" : "SCANLINE #LOBBY IRC LOUNGE",
                         OP_GOLD, true);
         c_narrow_center(c, sx0, sw, cy + 12,
-                        "TYPE ON USB KB \xc2\xb7 A: OSK \xc2\xb7 X: QUICK-CHAT",
+                        "A: TYPE (OSK) \xc2\xb7 X: QUICK-CHAT",
                         OP_DIM, false);
     } else {
+        chat_wrap_row_t rows[CHAT_WRAP_MAX_ROWS];
+        int total_rows = build_chat_wrap_rows(ui, ring, vis_idx, vis_cnt, tate, rows, NULL, NULL);
+
         int scroll = ui->chat_scroll;
-        int max_scroll = vis_cnt > max_lines ? (vis_cnt - max_lines) : 0;
+        int max_scroll = total_rows > max_lines ? (total_rows - max_lines) : 0;
         if (scroll < 0) scroll = 0;
         if (scroll > max_scroll) scroll = max_scroll;
 
-        int end_idx = vis_cnt - scroll;
-        int start_idx = end_idx - max_lines;
-        if (start_idx < 0) start_idx = 0;
+        int end_row = total_rows - scroll;
+        int start_row = end_row - max_lines;
+        if (start_row < 0) start_row = 0;
 
         int cur_sel = ui->chat_sel;
         if (cur_sel < 0) cur_sel = 0;
         if (cur_sel >= vis_cnt) cur_sel = vis_cnt - 1;
 
+        int line_w = sw - 12;
+        int bw = tate ? 30 : 38;
         int ly = term_y + 4;
-        for (int i = start_idx; i < end_idx; i++) {
-            const lounge_msg_t *m = &ring->msgs[vis_idx[i]];
-            bool is_sel = (ui->chat_focus_history && i == cur_sel);
+        for (int r = start_row; r < end_row; r++) {
+            const chat_wrap_row_t *wr = &rows[r];
+            const lounge_msg_t *m = &ring->msgs[vis_idx[wr->msg_vis_idx]];
+            bool is_sel = (ui->chat_focus_history && wr->msg_vis_idx == cur_sel);
             bool joinable = ((m->kind == LOUNGE_MSG_ROOM || m->kind == LOUNGE_MSG_INVITE) &&
                              m->room_id[0] != 0);
             if (is_sel) {
                 sel_joinable = joinable;
-                c_fill(c, sx0 + 2, ly - 1, sw - 4, 10, joinable ? OP_CYAN_BG : OP_SEL);
-                c_fill(c, sx0 + 2, ly - 1, 2, 10, joinable ? OP_CYAN : OP_GOLD_HI);
+                c_fill(c, sx0 + 2, ly - 1, sw - 4, 11, joinable ? OP_CYAN_BG : OP_SEL);
+                c_fill(c, sx0 + 2, ly - 1, 2, 11, joinable ? OP_CYAN : OP_GOLD_HI);
             }
-            int line_w = sw - 8;
-            if (is_sel && joinable) {
-                int bw = tate ? 30 : 38;
-                c_micro_badge(c, sx1 - bw - 3, ly - 1, bw, 9,
-                              tate ? "JOIN" : "A:JOIN", OP_CYAN, OP_WHITE, OP_BG);
-                line_w -= (bw + 6);
+
+            lounge_msg_fmt_t fmt;
+            format_lounge_msg_style(ui, m, is_sel, &fmt);
+
+            char slice[ONLINE_LOUNGE_TEXT_MAX];
+            size_t slen = wr->len;
+            if (slen >= sizeof slice) slen = sizeof slice - 1;
+            if (slen > 0) memcpy(slice, m->text + wr->offset, slen);
+            slice[slen] = 0;
+
+            if (wr->sub_line == 0) {
+                int first_line_w = line_w;
+                if (is_sel && joinable) {
+                    c_micro_badge(c, sx1 - bw - 4, ly - 1, bw, 9,
+                                  tate ? "JOIN" : "A:JOIN", OP_CYAN, OP_WHITE, OP_BG);
+                    first_line_w -= (bw + 4);
+                }
+                int pw = c_narrow_width(fmt.pfx) + 2;
+                c_narrow_clipped(c, sx0 + 5, ly, fmt.pfx, fmt.pfx_col, fmt.pfx_shadow, first_line_w);
+                if (slice[0] && first_line_w - pw > 4) {
+                    c_narrow_clipped(c, sx0 + 5 + pw, ly, slice, fmt.txt_col, is_sel, first_line_w - pw);
+                }
+            } else if (slice[0]) {
+                int cont_w = line_w - CHAT_WRAP_CONT_INDENT;
+                c_narrow_clipped(c, sx0 + 5 + CHAT_WRAP_CONT_INDENT, ly, slice, fmt.txt_col, is_sel, cont_w);
             }
-            draw_lounge_msg_line(ui, c, sx0 + 5, ly, line_w, m, is_sel);
             ly += 11;
         }
-        /* Subtle scrollbar indicator when history overflows */
-        if (vis_cnt > max_lines) {
+        /* Subtle scrollbar indicator when wrapped history overflows */
+        if (total_rows > max_lines) {
             int track_h = term_h - 8;
-            int thumb_h = (track_h * max_lines) / vis_cnt;
+            int thumb_h = (track_h * max_lines) / total_rows;
             if (thumb_h < 10) thumb_h = 10;
             int thumb_y = term_y + 4 + ((track_h - thumb_h) * (max_scroll - scroll)) / (max_scroll > 0 ? max_scroll : 1);
             c_fill(c, sx1 - 3, term_y + 4, 1, track_h, OP_SUBLINE);
@@ -4246,7 +4439,6 @@ void online_ui_init(online_ui_t *ui, bool sd_ok, const char *pad_label)
     online_lounge_ring_init(&ui->room_chat, "room");
     snprintf(ui->lounge_announcement, sizeof ui->lounge_announcement,
              "SCANLINE LOUNGE LIVE * PRESS L/R FOR CHAT");
-    ui->kb_connected = usbkey_connected();
 
     /* Initialize pause preview defaults */
     strcpy(ui->pause.title, "CONTRA");
@@ -4792,17 +4984,6 @@ static void chat_input_backspace(online_ui_t *ui)
     ui->chat_typing_cooldown = 30;
 }
 
-static void chat_input_delete(online_ui_t *ui)
-{
-    if (!ui) return;
-    int len = (int)strlen(ui->chat_input);
-    if (ui->chat_cursor < 0 || ui->chat_cursor >= len) return;
-    memmove(ui->chat_input + ui->chat_cursor,
-            ui->chat_input + ui->chat_cursor + 1,
-            (size_t)(len - ui->chat_cursor));
-    ui->chat_typing_cooldown = 30;
-}
-
 static void chat_submit_current(online_ui_t *ui, bool allow_network)
 {
     if (!ui || !ui->chat_input[0]) return;
@@ -4811,83 +4992,6 @@ static void chat_submit_current(online_ui_t *ui, bool allow_network)
     if (online_ui_send_chat_line(ui, line, allow_network)) {
         ui->chat_input[0] = 0;
         ui->chat_cursor = 0;
-    }
-}
-
-void online_ui_handle_key(online_ui_t *ui, const usbkey_event_t *ev, bool allow_network)
-{
-    if (!ui || !ev || ev->kind == USBKEY_NONE) return;
-    ui->kb_connected = true;
-
-    /* Allow USB keyboard typing directly on CHAT tab or when OSK popup is open */
-    if (ui->tab != ONLINE_TAB_CHAT && ui->popup != ONLINE_POPUP_OSK) {
-        return;
-    }
-    if (ui->popup != ONLINE_POPUP_NONE && ui->popup != ONLINE_POPUP_OSK) {
-        return;
-    }
-
-    switch (ev->kind) {
-    case USBKEY_CHAR:
-        ui->chat_focus_history = false;
-        chat_input_insert_char(ui, ev->ch);
-        break;
-    case USBKEY_BACKSPACE:
-        ui->chat_focus_history = false;
-        chat_input_backspace(ui);
-        break;
-    case USBKEY_DELETE:
-        ui->chat_focus_history = false;
-        chat_input_delete(ui);
-        break;
-    case USBKEY_LEFT:
-        ui->chat_focus_history = false;
-        if (ui->chat_cursor > 0) ui->chat_cursor--;
-        ui->chat_typing_cooldown = 20;
-        break;
-    case USBKEY_RIGHT: {
-        int len = (int)strlen(ui->chat_input);
-        ui->chat_focus_history = false;
-        if (ui->chat_cursor < len) ui->chat_cursor++;
-        ui->chat_typing_cooldown = 20;
-        break;
-    }
-    case USBKEY_HOME:
-        ui->chat_focus_history = false;
-        ui->chat_cursor = 0;
-        break;
-    case USBKEY_END:
-        ui->chat_focus_history = false;
-        ui->chat_cursor = (int)strlen(ui->chat_input);
-        break;
-    case USBKEY_TAB:
-        ui->chat_focus_history = false;
-        online_ui_autocomplete_chat(ui);
-        ui->chat_typing_cooldown = 20;
-        break;
-    case USBKEY_ENTER:
-        ui->chat_focus_history = false;
-        chat_submit_current(ui, allow_network);
-        if (ui->popup == ONLINE_POPUP_OSK) ui->popup = ONLINE_POPUP_NONE;
-        break;
-    case USBKEY_ESC:
-        if (ui->popup == ONLINE_POPUP_OSK) {
-            ui->popup = ONLINE_POPUP_NONE;
-        } else if (ui->chat_focus_history) {
-            ui->chat_focus_history = false;
-        } else if (ui->chat_input[0]) {
-            ui->chat_input[0] = 0;
-            ui->chat_cursor = 0;
-        }
-        break;
-    case USBKEY_UP:
-    case USBKEY_DOWN:
-        if (ui->popup == ONLINE_POPUP_NONE) {
-            online_ui_handle_input(ui, ev->kind == USBKEY_UP ? OK_UP : OK_DOWN, allow_network);
-        }
-        break;
-    default:
-        break;
     }
 }
 
@@ -5782,11 +5886,18 @@ static void handle_chat_tab(online_ui_t *ui, int keys, bool allow_network)
             } else if (ui->chat_sel > 0) {
                 ui->chat_sel--;
             }
-            int end_idx = vis_cnt - ui->chat_scroll;
-            int start_idx = end_idx > max_lines ? (end_idx - max_lines) : 0;
-            if (ui->chat_sel < start_idx) {
-                ui->chat_scroll = vis_cnt - (ui->chat_sel + max_lines);
+            chat_wrap_row_t rows[CHAT_WRAP_MAX_ROWS];
+            int first_row[ONLINE_LOUNGE_MAX_MSGS], last_row[ONLINE_LOUNGE_MAX_MSGS];
+            int total_rows = build_chat_wrap_rows(ui, ring, vis_idx, vis_cnt, ui->tate_ui,
+                                                  rows, first_row, last_row);
+            int max_scroll = total_rows > max_lines ? (total_rows - max_lines) : 0;
+            if (ui->chat_scroll > max_scroll) ui->chat_scroll = max_scroll;
+            int end_row = total_rows - ui->chat_scroll;
+            int start_row = end_row > max_lines ? (end_row - max_lines) : 0;
+            if (first_row[ui->chat_sel] < start_row) {
+                ui->chat_scroll = total_rows - (first_row[ui->chat_sel] + max_lines);
                 if (ui->chat_scroll < 0) ui->chat_scroll = 0;
+                if (ui->chat_scroll > max_scroll) ui->chat_scroll = max_scroll;
             }
         }
         return;
@@ -5796,10 +5907,17 @@ static void handle_chat_tab(online_ui_t *ui, int keys, bool allow_network)
         if (ui->chat_focus_history) {
             if (ui->chat_sel + 1 < vis_cnt) {
                 ui->chat_sel++;
-                int end_idx = vis_cnt - ui->chat_scroll;
-                if (ui->chat_sel >= end_idx) {
-                    ui->chat_scroll = vis_cnt - (ui->chat_sel + 1);
+                chat_wrap_row_t rows[CHAT_WRAP_MAX_ROWS];
+                int first_row[ONLINE_LOUNGE_MAX_MSGS], last_row[ONLINE_LOUNGE_MAX_MSGS];
+                int total_rows = build_chat_wrap_rows(ui, ring, vis_idx, vis_cnt, ui->tate_ui,
+                                                      rows, first_row, last_row);
+                int max_scroll = total_rows > max_lines ? (total_rows - max_lines) : 0;
+                if (ui->chat_scroll > max_scroll) ui->chat_scroll = max_scroll;
+                int end_row = total_rows - ui->chat_scroll;
+                if (last_row[ui->chat_sel] >= end_row) {
+                    ui->chat_scroll = total_rows - (last_row[ui->chat_sel] + 1);
                     if (ui->chat_scroll < 0) ui->chat_scroll = 0;
+                    if (ui->chat_scroll > max_scroll) ui->chat_scroll = max_scroll;
                 }
             } else {
                 ui->chat_focus_history = false;
@@ -6011,7 +6129,6 @@ void online_ui_handle_input(online_ui_t *ui, int keys, bool allow_network)
     ui->frame++;
     if (ui->toast_timer > 0) ui->toast_timer--;
     if (ui->chat_typing_cooldown > 0) ui->chat_typing_cooldown--;
-    ui->kb_connected = usbkey_connected();
 
     if (ui->popup == ONLINE_POPUP_CODE) { handle_code_popup(ui, keys, allow_network); return; }
     if (ui->popup == ONLINE_POPUP_HOST) { handle_host_popup(ui, keys, allow_network); return; }
@@ -6928,7 +7045,7 @@ void online_ui_load_demo_lounge_state(online_ui_t *ui, const char *which)
     ui->entered_from_tate = is_tate;
 
     snprintf(ui->lounge_announcement, sizeof ui->lounge_announcement,
-             "SCANLINE LOUNGE V1 LIVE * PRESS L/R FOR CHAT");
+             "v2.5.2 LIVE: Scanline Lounge chat word-wrap fix & rock-solid USB controller support - Check for Updates!");
 
     online_lounge_ring_init(&ui->lobby_chat, "lobby");
     online_lounge_ring_init(&ui->room_chat, "room:sn01");
@@ -6942,12 +7059,12 @@ void online_ui_load_demo_lounge_state(online_ui_t *ui, const char *which)
         const char *sys;
         const char *title;
     } demo_msgs[] = {
-        { 1, LOUNGE_MSG_NEWS,   "NEWS",    "SCANLINE LOUNGE V1 LIVE * PRESS L/R FOR CHAT", "", "", "" },
+        { 1, LOUNGE_MSG_NEWS,   "NEWS",    "v2.5.2 LIVE: Scanline Lounge chat word-wrap fix & rock-solid USB controller support \xe2\x80\x94 Check for Updates!", "", "", "" },
         { 2, LOUNGE_MSG_SYS,    "sys",     "Welcome to #lobby (240p CRT IRC Lounge)", "", "", "" },
         { 3, LOUNGE_MSG_CHAT,   "CRT_KID", "Anyone down for SNES or CPS2?", "", "", "" },
         { 4, LOUNGE_MSG_ROOM,   "CRT_KID", "OPENED SNES: SUPER MARIO WORLD [S7M4]", "sn01", "snes", "SUPER MARIO WORLD" },
         { 5, LOUNGE_MSG_ROOM,   "SHMUP97", "OPENED TATE: DODONPACHI [T9D4]", "ta01", "tate", "DODONPACHI" },
-        { 6, LOUNGE_MSG_ACTION, "JOEL",    "plugs in USB keyboard on Port 1", "", "", "" },
+        { 6, LOUNGE_MSG_ACTION, "JOEL",    "is ready for 240p CRT netplay!", "", "", "" },
         { 7, LOUNGE_MSG_CHAT,   "JOEL",    "GGs! Jumping in right now!", "", "", "" },
         { 8, LOUNGE_MSG_INVITE, "CAB240",  "MARVEL VS CAPCOM [C2V8] - come fight!", "ar01", "arcade", "MARVEL VS CAPCOM" },
     };
@@ -6995,7 +7112,6 @@ void online_ui_load_demo_lounge_state(online_ui_t *ui, const char *which)
     ui->chat_scroll = 0;
     ui->chat_input[0] = 0;
     ui->chat_cursor = 0;
-    ui->kb_connected = true;
     ui->screen = ONLINE_SCR_LOBBIES;
     ui->tab = ONLINE_TAB_ROOMS;
     ui->popup = ONLINE_POPUP_NONE;

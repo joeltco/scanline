@@ -70,8 +70,6 @@ source/thumbs.c
 source/thumbs.h
 source/update.c
 source/update.h
-source/usbkey.c
-source/usbkey.h
 source/usbpad.c
 source/usbpad.h
 source/video_codes.h

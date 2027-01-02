@@ -13,7 +13,6 @@ for test in engine_ui clock press menu_nav usbpad/letters usbpad/test sfx pin wi
  sfx) extra=(source/sfx.c -lm);;
  pin) extra=(source/pin.c source/wiilink.c);;
  wiilink) extra=(source/wiilink.c);;
- usbpad/test) extra=(source/usbkey.c);;
  esac
  cc -O2 -Wall -Werror -Itests/usbpad/fake tests/$test.c "${extra[@]}" -o "$tmp/test"
  (cd "$tmp"; ./test)
@@ -31,7 +30,7 @@ from sign import *
 key=ec.generate_private_key(ec.SECP256R1())
 Path('release.pub').write_bytes(key.public_key().public_bytes(serialization.Encoding.PEM,serialization.PublicFormat.SubjectPublicKeyInfo))
 import trust
-for p,v in [('sd:/apps/menu240/factory',20501),('same',20501),('old',20500),('new',20502)]:
+for p,v in [('sd:/apps/menu240/factory',20502),('same',20502),('old',20501),('new',20503)]:
  b=Path('real.dol').read_bytes() if Path('real.dol').exists() else bytes([v%256])*500000
  Path(p+'.dol').write_bytes(b)
  Path(p+'.sig').write_bytes(manifest(key,b,v,'Update verification'))
@@ -41,7 +40,7 @@ cc -O2 -Wall -Werror -I. -Isource -I"$root/deps/bearssl-0.6/inc" "$root/tests/up
 cc -O2 -Wall -Werror -DONLINE_CLIENT_STANDALONE -I"$root/tests/net" -I"$root/source" -I"$root/deps/bearssl-0.6/inc" \
   "$root/tests/online_unit.c" "$root/source/ed25519.c" "$root/source/online_store.c" \
   "$root/source/online_patch.c" "$root/source/online_client.c" "$root/source/online_ui.c" \
-  "$root/source/usbkey.c" "$root/source/launch.c" \
+  "$root/source/launch.c" \
   "$root/deps/bearssl-0.6/build/libbearssl.a" -lz -o "$tmp/online_unit"
 (cd "$tmp"; ./online_unit)
 python3 "$root/tests/online_loopback.py"
