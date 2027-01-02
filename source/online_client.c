@@ -450,6 +450,8 @@ static bool json_get_bool(const char *obj, const char *end, const char *key, boo
 
 /* --------------------- Core HTTP / HTTPS Request Runner -------------------- */
 
+static const char *g_bearer_override = NULL;
+
 static bool do_http_ex(online_client_t *c, const char *method, const char *path,
                        const void *req_body, size_t req_body_len,
                        const char *content_type, const char *accept_hdr,
@@ -538,7 +540,8 @@ static bool do_http_ex(online_client_t *c, const char *method, const char *path,
         snprintf(host_hdr, sizeof host_hdr, "%s:%u", c->host, (unsigned)c->port);
 
     int hdr_len;
-    if (send_auth && c->access_token[0]) {
+    const char *tok = g_bearer_override ? g_bearer_override : (send_auth && c->access_token[0] ? c->access_token : NULL);
+    if (tok && tok[0]) {
         hdr_len = snprintf(g_req_buf, sizeof g_req_buf,
             "%s %s%s HTTP/1.1\r\n"
             "Host: %s\r\n"
@@ -548,7 +551,7 @@ static bool do_http_ex(online_client_t *c, const char *method, const char *path,
             "Content-Type: %s\r\n"
             "Content-Length: %u\r\n"
             "Connection: close\r\n\r\n",
-            method, c->base_path, path, host_hdr, c->access_token,
+            method, c->base_path, path, host_hdr, tok,
             accept_hdr, content_type, (unsigned)req_body_len);
     } else {
         hdr_len = snprintf(g_req_buf, sizeof g_req_buf,
@@ -1393,4 +1396,397 @@ bool online_client_remove_block(online_client_t *c, const char *player_id)
     snprintf(path, sizeof path, "/v1/blocks/%s", player_id);
     size_t blen = 0;
     return do_http(c, "DELETE", path, NULL, true, &blen);
+}
+
+/* --------------------- Scanline Lounge v1 Helpers & API -------------------- */
+
+lounge_msg_kind_t online_lounge_kind_from_str(const char *s)
+{
+    if (!s || !*s) return LOUNGE_MSG_CHAT;
+    if (!strcasecmp(s, "news"))   return LOUNGE_MSG_NEWS;
+    if (!strcasecmp(s, "room"))   return LOUNGE_MSG_ROOM;
+    if (!strcasecmp(s, "invite")) return LOUNGE_MSG_INVITE;
+    if (!strcasecmp(s, "action")) return LOUNGE_MSG_ACTION;
+    if (!strcasecmp(s, "sys"))    return LOUNGE_MSG_SYS;
+    return LOUNGE_MSG_CHAT;
+}
+
+static void parse_lounge_msg_obj(const char *obj, const char *end, lounge_msg_t *m)
+{
+    memset(m, 0, sizeof *m);
+    char kstr[16] = {0};
+    json_get_u32(obj, end, "id", &m->id);
+    json_get_u32(obj, end, "ts", &m->ts);
+    if (json_get_str(obj, end, "kind", kstr, sizeof kstr))
+        m->kind = online_lounge_kind_from_str(kstr);
+    json_get_str(obj, end, "nick", m->nick, sizeof m->nick);
+    json_get_str(obj, end, "text", m->text, sizeof m->text);
+    json_get_str(obj, end, "room_id", m->room_id, sizeof m->room_id);
+    json_get_str(obj, end, "system", m->system, sizeof m->system);
+    json_get_str(obj, end, "title", m->title, sizeof m->title);
+}
+
+bool online_lounge_parse_poll_json(const char *json, size_t len, lounge_poll_resp_t *out)
+{
+    if (!json || !len || !out) return false;
+    memset(out, 0, sizeof *out);
+    const char *end = json + len;
+
+    bool ok_val = false;
+    if (!json_get_bool(json, end, "ok", &ok_val) || !ok_val)
+        return false;
+    out->ok = true;
+
+    json_get_str(json, end, "channel", out->channel, sizeof out->channel);
+    json_get_str(json, end, "announcement", out->announcement, sizeof out->announcement);
+    json_get_u32(json, end, "next_id", &out->next_id);
+
+    const char *ms, *me;
+    if (json_find_key(json, end, "messages", &ms, &me) && ms < me && *ms == '[') {
+        const char *q = ms + 1;
+        while (q < me && out->message_count < ONLINE_LOUNGE_MAX_MSGS) {
+            q = skip_ws(q, me);
+            if (q >= me || *q == ']') break;
+            if (*q == ',') { q++; continue; }
+            const char *qe = json_skip_value(q, me);
+            if (*q == '{') {
+                parse_lounge_msg_obj(q, qe, &out->messages[out->message_count++]);
+            }
+            q = qe;
+        }
+    }
+
+    const char *os, *oe;
+    if (json_find_key(json, end, "online", &os, &oe) && os < oe && *os == '[') {
+        const char *q = os + 1;
+        while (q < oe && out->online_count < ONLINE_LOUNGE_MAX_ONLINE) {
+            q = skip_ws(q, oe);
+            if (q >= oe || *q == ']') break;
+            if (*q == ',') { q++; continue; }
+            const char *qe = json_skip_value(q, oe);
+            if (*q == '{') {
+                lounge_player_t *pl = &out->online[out->online_count++];
+                memset(pl, 0, sizeof *pl);
+                json_get_str(q, qe, "nick", pl->nick, sizeof pl->nick);
+                json_get_str(q, qe, "status", pl->status, sizeof pl->status);
+                json_get_str(q, qe, "game", pl->game, sizeof pl->game);
+                json_get_str(q, qe, "room_id", pl->room_id, sizeof pl->room_id);
+                json_get_str(q, qe, "region", pl->region, sizeof pl->region);
+            }
+            q = qe;
+        }
+    }
+    return true;
+}
+
+void online_lounge_ring_init(lounge_ring_t *ring, const char *channel)
+{
+    if (!ring) return;
+    memset(ring, 0, sizeof *ring);
+    snprintf(ring->channel, sizeof ring->channel, "%s", (channel && *channel) ? channel : "lobby");
+}
+
+int online_lounge_ring_append(lounge_ring_t *ring, const lounge_msg_t *msg)
+{
+    if (!ring || !msg) return 0;
+    if (msg->id != 0) {
+        for (int i = 0; i < ring->count; i++) {
+            if (ring->msgs[i].id == msg->id) return 0;
+        }
+        if (msg->id > ring->next_id) ring->next_id = msg->id;
+    }
+    if (ring->count >= ONLINE_LOUNGE_MAX_MSGS) {
+        memmove(&ring->msgs[0], &ring->msgs[1],
+                (size_t)(ONLINE_LOUNGE_MAX_MSGS - 1) * sizeof(lounge_msg_t));
+        ring->count = ONLINE_LOUNGE_MAX_MSGS - 1;
+    }
+    ring->msgs[ring->count++] = *msg;
+    return 1;
+}
+
+int online_lounge_ring_merge(lounge_ring_t *ring, const lounge_msg_t *msgs,
+                             int count, uint32_t next_id)
+{
+    if (!ring) return 0;
+    int added = 0;
+    if (msgs && count > 0) {
+        for (int i = 0; i < count; i++) {
+            if (msgs[i].id != 0 && msgs[i].id <= ring->next_id) {
+                /* Skip stale/already-seen cursor IDs */
+                bool exists = false;
+                for (int j = 0; j < ring->count; j++) {
+                    if (ring->msgs[j].id == msgs[i].id) { exists = true; break; }
+                }
+                if (exists) continue;
+                /* Even if evicted earlier, don't re-add older IDs once cursor advanced past them */
+                continue;
+            }
+            added += online_lounge_ring_append(ring, &msgs[i]);
+        }
+    }
+    if (next_id > ring->next_id) ring->next_id = next_id;
+    return added;
+}
+
+bool online_lounge_mute_add(lounge_mute_list_t *m, const char *nick)
+{
+    if (!m || !nick || !*nick) return false;
+    if (online_lounge_is_muted(m, nick)) return true;
+    if (m->count >= ONLINE_LOUNGE_MAX_MUTES) return false;
+    snprintf(m->nicks[m->count++], sizeof m->nicks[0], "%.19s", nick);
+    return true;
+}
+
+bool online_lounge_mute_remove(lounge_mute_list_t *m, const char *nick)
+{
+    if (!m || !nick || !*nick) return false;
+    for (int i = 0; i < m->count; i++) {
+        if (!strcasecmp(m->nicks[i], nick)) {
+            if (i + 1 < m->count) {
+                memmove(&m->nicks[i], &m->nicks[i + 1],
+                        (size_t)(m->count - i - 1) * sizeof m->nicks[0]);
+            }
+            m->count--;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool online_lounge_mute_toggle(lounge_mute_list_t *m, const char *nick)
+{
+    if (!m || !nick || !*nick) return false;
+    if (online_lounge_is_muted(m, nick)) {
+        online_lounge_mute_remove(m, nick);
+        return false;
+    }
+    online_lounge_mute_add(m, nick);
+    return true;
+}
+
+bool online_lounge_is_muted(const lounge_mute_list_t *m, const char *nick)
+{
+    if (!m || !nick || !*nick) return false;
+    for (int i = 0; i < m->count; i++) {
+        if (!strcasecmp(m->nicks[i], nick)) return true;
+    }
+    return false;
+}
+
+bool online_lounge_msg_visible(const lounge_mute_list_t *m, const lounge_msg_t *msg)
+{
+    if (!msg) return false;
+    if (!m || m->count == 0) return true;
+    if (msg->kind == LOUNGE_MSG_NEWS || msg->kind == LOUNGE_MSG_SYS) return true;
+    return !online_lounge_is_muted(m, msg->nick);
+}
+
+bool online_lounge_parse_command(const char *input, lounge_parsed_cmd_t *out)
+{
+    if (!input || !out) return false;
+    memset(out, 0, sizeof *out);
+    while (*input && isspace((unsigned char)*input)) input++;
+    if (!*input) return false;
+
+    size_t len = strlen(input);
+    while (len > 0 && isspace((unsigned char)input[len - 1])) len--;
+    if (len == 0) return false;
+
+    char trimmed[ONLINE_LOUNGE_TEXT_MAX];
+    if (len >= sizeof trimmed) len = sizeof trimmed - 1;
+    memcpy(trimmed, input, len);
+    trimmed[len] = 0;
+
+    if (trimmed[0] != '/') {
+        out->kind = LOUNGE_CMD_CHAT;
+        snprintf(out->arg, sizeof out->arg, "%s", trimmed);
+        return true;
+    }
+
+    const char *sp = trimmed + 1;
+    while (*sp && !isspace((unsigned char)*sp)) sp++;
+    size_t cmd_len = (size_t)(sp - (trimmed + 1));
+    char cmd[24];
+    if (cmd_len >= sizeof cmd) cmd_len = sizeof cmd - 1;
+    memcpy(cmd, trimmed + 1, cmd_len);
+    cmd[cmd_len] = 0;
+
+    const char *arg = sp;
+    while (*arg && isspace((unsigned char)*arg)) arg++;
+    snprintf(out->arg, sizeof out->arg, "%s", arg);
+
+    if (!strcasecmp(cmd, "nick"))          out->kind = LOUNGE_CMD_NICK;
+    else if (!strcasecmp(cmd, "me"))       out->kind = LOUNGE_CMD_ME;
+    else if (!strcasecmp(cmd, "invite"))   out->kind = LOUNGE_CMD_INVITE;
+    else if (!strcasecmp(cmd, "who"))      out->kind = LOUNGE_CMD_WHO;
+    else if (!strcasecmp(cmd, "mute"))     out->kind = LOUNGE_CMD_MUTE;
+    else if (!strcasecmp(cmd, "unmute"))   out->kind = LOUNGE_CMD_UNMUTE;
+    else if (!strcasecmp(cmd, "announce")) out->kind = LOUNGE_CMD_ANNOUNCE;
+    else                                   out->kind = LOUNGE_CMD_UNKNOWN;
+    return true;
+}
+
+bool online_lounge_load_admin_key(const char *path, char *out, size_t cap)
+{
+    if (!path || !*path || !out || cap < 8) return false;
+    out[0] = 0;
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    size_t n = fread(out, 1, cap - 1, f);
+    fclose(f);
+    out[n] = 0;
+    while (n > 0 && (out[n - 1] == '\n' || out[n - 1] == '\r' ||
+                     out[n - 1] == ' '  || out[n - 1] == '\t')) {
+        out[--n] = 0;
+    }
+    return n > 0;
+}
+
+static void url_encode_append(char *dst, size_t cap, size_t *pos, const char *s)
+{
+    static const char hx[] = "0123456789ABCDEF";
+    if (!s) return;
+    for (; *s; s++) {
+        unsigned char c = (unsigned char)*s;
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+            (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~') {
+            if (*pos + 1 >= cap) return;
+            dst[(*pos)++] = (char)c;
+        } else {
+            if (*pos + 3 >= cap) return;
+            dst[(*pos)++] = '%';
+            dst[(*pos)++] = hx[c >> 4];
+            dst[(*pos)++] = hx[c & 0x0f];
+        }
+    }
+    dst[*pos] = 0;
+}
+
+static void query_add_str(char *dst, size_t cap, size_t *pos, const char *key, const char *val)
+{
+    if (!val || !*val) return;
+    if (*pos + strlen(key) + 3 >= cap) return;
+    char sep = (*pos > 0 && strchr(dst, '?')) ? '&' : '?';
+    dst[(*pos)++] = sep;
+    size_t kl = strlen(key);
+    memcpy(dst + *pos, key, kl);
+    *pos += kl;
+    dst[(*pos)++] = '=';
+    dst[*pos] = 0;
+    url_encode_append(dst, cap, pos, val);
+}
+
+bool online_client_lounge_poll(online_client_t *c, const lounge_poll_req_t *req,
+                               lounge_poll_resp_t *out)
+{
+    if (!c || !out) return false;
+    char path[512];
+    size_t pos = (size_t)snprintf(path, sizeof path, "/v1/lounge?channel=");
+    url_encode_append(path, sizeof path, &pos,
+                      (req && req->channel && req->channel[0]) ? req->channel : "lobby");
+    if (req) {
+        if (req->since > 0) {
+            pos += (size_t)snprintf(path + pos, sizeof path - pos, "&since=%u", (unsigned)req->since);
+        }
+        query_add_str(path, sizeof path, &pos, "nick", req->nick);
+        query_add_str(path, sizeof path, &pos, "status", req->status);
+        query_add_str(path, sizeof path, &pos, "game", req->game);
+        query_add_str(path, sizeof path, &pos, "room_id", req->room_id);
+        query_add_str(path, sizeof path, &pos, "region", req->region);
+        query_add_str(path, sizeof path, &pos, "client_id", req->client_id);
+    }
+
+    size_t blen = 0;
+    if (!do_http(c, "GET", path, NULL, true, &blen)) return false;
+    return online_lounge_parse_poll_json(g_resp_buf, blen, out);
+}
+
+bool online_client_lounge_heartbeat(online_client_t *c, const char *nick,
+                                    const char *status, const char *game,
+                                    const char *room_id, const char *region,
+                                    const char *client_id, int *online_count_out)
+{
+    if (!c) return false;
+    char body[512];
+    size_t pos = 0;
+    pos += (size_t)snprintf(body, sizeof body, "{\"nick\":\"");
+    json_escape_append(body, sizeof body, &pos, nick ? nick : "");
+    pos += (size_t)snprintf(body + pos, sizeof body - pos, "\",\"status\":\"");
+    json_escape_append(body, sizeof body, &pos, (status && *status) ? status : "lobby");
+    pos += (size_t)snprintf(body + pos, sizeof body - pos, "\",\"game\":\"");
+    json_escape_append(body, sizeof body, &pos, game ? game : "");
+    pos += (size_t)snprintf(body + pos, sizeof body - pos, "\",\"room_id\":\"");
+    json_escape_append(body, sizeof body, &pos, room_id ? room_id : "");
+    pos += (size_t)snprintf(body + pos, sizeof body - pos, "\",\"region\":\"");
+    json_escape_append(body, sizeof body, &pos, (region && *region) ? region : "US-E");
+    pos += (size_t)snprintf(body + pos, sizeof body - pos, "\",\"client_id\":\"");
+    json_escape_append(body, sizeof body, &pos, client_id ? client_id : "");
+    snprintf(body + pos, sizeof body - pos, "\"}");
+
+    size_t blen = 0;
+    if (!do_http(c, "POST", "/v1/lounge/heartbeat", body, true, &blen)) return false;
+    if (online_count_out) {
+        int oc = 0;
+        if (json_get_int(g_resp_buf, g_resp_buf + blen, "online_count", &oc))
+            *online_count_out = oc;
+    }
+    return true;
+}
+
+bool online_client_lounge_chat(online_client_t *c, const char *channel,
+                               const char *nick, const char *kind,
+                               const char *text, const char *room_id,
+                               const char *client_id, lounge_msg_t *msg_out,
+                               uint32_t *next_id_out, char *renamed_nick_out,
+                               size_t renamed_nick_cap)
+{
+    if (!c || !text || !*text) return false;
+    char body[640];
+    size_t pos = 0;
+    pos += (size_t)snprintf(body, sizeof body, "{\"channel\":\"");
+    json_escape_append(body, sizeof body, &pos, (channel && *channel) ? channel : "lobby");
+    pos += (size_t)snprintf(body + pos, sizeof body - pos, "\",\"nick\":\"");
+    json_escape_append(body, sizeof body, &pos, nick ? nick : "");
+    pos += (size_t)snprintf(body + pos, sizeof body - pos, "\",\"kind\":\"");
+    json_escape_append(body, sizeof body, &pos, (kind && *kind) ? kind : "chat");
+    pos += (size_t)snprintf(body + pos, sizeof body - pos, "\",\"text\":\"");
+    json_escape_append(body, sizeof body, &pos, text);
+    pos += (size_t)snprintf(body + pos, sizeof body - pos, "\",\"room_id\":\"");
+    json_escape_append(body, sizeof body, &pos, room_id ? room_id : "");
+    pos += (size_t)snprintf(body + pos, sizeof body - pos, "\",\"client_id\":\"");
+    json_escape_append(body, sizeof body, &pos, client_id ? client_id : "");
+    snprintf(body + pos, sizeof body - pos, "\"}");
+
+    size_t blen = 0;
+    if (!do_http(c, "POST", "/v1/chat", body, true, &blen)) return false;
+    const char *end = g_resp_buf + blen;
+    if (next_id_out) json_get_u32(g_resp_buf, end, "next_id", next_id_out);
+    if (renamed_nick_out && renamed_nick_cap > 0) {
+        renamed_nick_out[0] = 0;
+        json_get_str(g_resp_buf, end, "nick", renamed_nick_out, renamed_nick_cap);
+    }
+    if (msg_out) {
+        const char *ms, *me;
+        if (json_find_key(g_resp_buf, end, "message", &ms, &me) && ms < me && *ms == '{')
+            parse_lounge_msg_obj(ms, me, msg_out);
+    }
+    return true;
+}
+
+bool online_client_lounge_admin_announce(online_client_t *c, const char *admin_key,
+                                         const char *text, bool replace)
+{
+    if (!c || !admin_key || !*admin_key || !text || !*text) return false;
+    char body[384];
+    size_t pos = 0;
+    pos += (size_t)snprintf(body, sizeof body, "{\"action\":\"announce\",\"replace\":%s,\"text\":\"",
+                            replace ? "true" : "false");
+    json_escape_append(body, sizeof body, &pos, text);
+    snprintf(body + pos, sizeof body - pos, "\"}");
+
+    size_t blen = 0;
+    g_bearer_override = admin_key;
+    bool ok = do_http(c, "POST", "/v1/admin/lounge", body, false, &blen);
+    g_bearer_override = NULL;
+    return ok;
 }

@@ -263,9 +263,10 @@ static int c_narrow_step(unsigned char ch)
 {
     ch = (unsigned char)toupper(ch);
     if (ch == ' ') return 4;
-    if (ch == '.' || ch == ',' || ch == ':' || ch == '!' || ch == 0xb7 || ch == '|') return 3;
-    if (ch == '[' || ch == ']') return 4;
-    if (ch == '-' || ch == '=' || ch == '/' || ch == '<' || ch == '>' || ch == '(' || ch == ')') return 5;
+    if (ch == '.' || ch == ',' || ch == ':' || ch == ';' || ch == '!' || ch == '\'' || ch == '`' || ch == 0xb7 || ch == '|') return 3;
+    if (ch == '[' || ch == ']' || ch == '"') return 4;
+    if (ch == '-' || ch == '=' || ch == '/' || ch == '\\' || ch == '<' || ch == '>' ||
+        ch == '(' || ch == ')' || ch == '{' || ch == '}') return 5;
     return 6;
 }
 
@@ -303,6 +304,14 @@ static void c_narrow_raw(online_canvas_t *c, int x, int y, const char *s, int co
     static const uint8_t g_q[5]     = {2,1,89,9,6};
     static const uint8_t g_pct[5]   = {35,19,8,100,98};
     static const uint8_t g_pipe[1]  = {127};
+    static const uint8_t g_at[5]    = {62,65,93,85,30};
+    static const uint8_t g_star[5]  = {20,8,62,8,20};
+    static const uint8_t g_bsl[4]   = {3,12,48,64};
+    static const uint8_t g_dol[5]   = {36,42,127,42,18};
+    static const uint8_t g_car[5]   = {4,2,1,2,4};
+    static const uint8_t g_til[5]   = {8,4,8,16,8};
+    static const uint8_t g_lc[4]    = {8,54,65,65};
+    static const uint8_t g_rc[4]    = {65,65,54,8};
 
     int start_x = x;
     uint32_t px = pcol(c, col);
@@ -337,6 +346,18 @@ static void c_narrow_raw(online_canvas_t *c, int x, int y, const char *s, int co
         else if (ch == '?') { cols = g_q; ncols = 5; }
         else if (ch == '%') { cols = g_pct; ncols = 5; }
         else if (ch == '|') { cols = g_pipe; ncols = 1; }
+        else if (ch == '@') { cols = g_at; ncols = 5; }
+        else if (ch == '*') { cols = g_star; ncols = 5; }
+        else if (ch == '\\'){ cols = g_bsl; ncols = 4; }
+        else if (ch == '$') { cols = g_dol; ncols = 5; }
+        else if (ch == '^') { cols = g_car; ncols = 5; }
+        else if (ch == '~') { cols = g_til; ncols = 5; }
+        else if (ch == '{') { cols = g_lc; ncols = 4; }
+        else if (ch == '}') { cols = g_rc; ncols = 4; }
+        else if (ch == '\''){ c_fill_raw(c, x, y, 1, 3, px); }
+        else if (ch == '`') { c_put_raw(c, x, y, px); c_put_raw(c, x + 1, y + 1, px); }
+        else if (ch == '"') { c_fill_raw(c, x, y, 1, 3, px); c_fill_raw(c, x + 2, y, 1, 3, px); }
+        else if (ch == ';') { c_fill_raw(c, x, y + 1, 1, 2, px); c_fill_raw(c, x, y + 4, 2, 2, px); c_put_raw(c, x, y + 6, px); }
         else if (ch == ':') { c_fill_raw(c, x, y + 1, 1, 2, px); c_fill_raw(c, x, y + 4, 1, 2, px); }
         else if (ch == '.') { c_fill_raw(c, x, y + 5, 2, 2, px); }
         else if (ch == ',') { c_fill_raw(c, x, y + 5, 2, 2, px); c_fill_raw(c, x, y + 7, 1, 1, px); }
@@ -786,70 +807,88 @@ static void draw_header_tabs(const online_ui_t *ui, online_canvas_t *c)
     c_header_band(c);
     c_draw_crt_logo_mini(c, 16, 18);
 
+    char chat_lbl[16];
+    bool show_unread = (ui->chat_unread > 0 && ui->tab != ONLINE_TAB_CHAT);
+    if (show_unread) {
+        if (ui->chat_unread > 9) strcpy(chat_lbl, "CHAT(9+)");
+        else snprintf(chat_lbl, sizeof chat_lbl, "CHAT(%d)", ui->chat_unread);
+    } else {
+        strcpy(chat_lbl, "CHAT");
+    }
+
     if (c->rot90) {
         /* 240x320 TATE portrait header strictly inside x:16..224, y:16..30 */
-        if (ui->tab == ONLINE_TAB_LOBBIES) {
-            c_pill(c, 36, 17, 46, 11, OP_SEL, OP_GOLD, OP_SEL_LO);
-            c_narrow_center(c, 36, 46, 19, "LOBBIES", OP_SELTXT, true);
+        if (ui->tab == ONLINE_TAB_ROOMS) {
+            c_pill(c, 35, 17, 38, 11, OP_SEL, OP_GOLD, OP_SEL_LO);
+            c_narrow_center(c, 35, 38, 19, "ROOMS", OP_SELTXT, true);
         } else {
-            c_narrow_center(c, 36, 46, 19, "LOBBIES", OP_DIM, true);
+            c_narrow_center(c, 35, 38, 19, "ROOMS", OP_DIM, true);
         }
-        c_vline(c, 83, 19, 7, OP_SUBLINE);
+        c_vline(c, 74, 19, 7, OP_SUBLINE);
 
-        if (ui->tab == ONLINE_TAB_FRIENDS) {
-            c_pill(c, 85, 17, 44, 11, OP_SEL, OP_GOLD, OP_SEL_LO);
-            c_narrow_center(c, 85, 44, 19, "FRIENDS", OP_SELTXT, true);
+        if (ui->tab == ONLINE_TAB_CHAT) {
+            c_pill(c, 76, 17, 48, 11, OP_SEL, OP_GOLD, OP_SEL_LO);
+            c_narrow_center(c, 76, 48, 19, "CHAT", OP_SELTXT, true);
         } else {
-            c_narrow_center(c, 85, 44, 19, "FRIENDS", OP_DIM, true);
+            c_narrow_center(c, 76, 48, 19, chat_lbl, show_unread ? OP_GOLD_HI : OP_DIM, true);
         }
-        c_vline(c, 130, 19, 7, OP_SUBLINE);
+        c_vline(c, 125, 19, 7, OP_SUBLINE);
 
-        if (ui->tab == ONLINE_TAB_PROFILE) {
-            c_pill(c, 132, 17, 44, 11, OP_SEL, OP_GOLD, OP_SEL_LO);
-            c_narrow_center(c, 132, 44, 19, "PROFILE", OP_SELTXT, true);
+        if (ui->tab == ONLINE_TAB_ONLINE || ui->tab == ONLINE_TAB_FRIENDS) {
+            c_pill(c, 127, 17, 42, 11, OP_SEL, OP_GOLD, OP_SEL_LO);
+            c_narrow_center(c, 127, 42, 19,
+                            ui->tab == ONLINE_TAB_FRIENDS ? "FRNDS" : "ONLINE",
+                            OP_SELTXT, true);
         } else {
-            c_narrow_center(c, 132, 44, 19, "PROFILE", OP_DIM, true);
+            c_narrow_center(c, 127, 42, 19, "ONLINE", OP_DIM, true);
         }
 
-        c_fill(c, 180, 21, 3, 3, ui->authenticated ? OP_GREEN : OP_GOLD);
-        c_micro_badge(c, 186, 17, 38, 11, "TATE", OP_CYAN_BG, OP_CYAN, OP_WHITE);
+        c_fill(c, 174, 21, 3, 3, ui->authenticated ? OP_GREEN : OP_GOLD);
+        c_micro_badge(c, 180, 17, 44, 11, "TATE", OP_CYAN_BG, OP_CYAN, OP_WHITE);
         return;
     }
 
-    if (ui->tab == ONLINE_TAB_LOBBIES) {
-        c_pill(c, 38, 17, 48, 11, OP_SEL, OP_GOLD, OP_SEL_LO);
-        c_narrow_center(c, 38, 48, 19, "LOBBIES", OP_SELTXT, true);
+    if (ui->tab == ONLINE_TAB_ROOMS) {
+        c_pill(c, 36, 17, 42, 11, OP_SEL, OP_GOLD, OP_SEL_LO);
+        c_narrow_center(c, 36, 42, 19, "ROOMS", OP_SELTXT, true);
     } else {
-        c_narrow_center(c, 38, 48, 19, "LOBBIES", OP_DIM, true);
+        c_narrow_center(c, 36, 42, 19, "ROOMS", OP_DIM, true);
     }
-    c_vline(c, 89, 19, 7, OP_SUBLINE);
+    c_vline(c, 80, 19, 7, OP_SUBLINE);
 
-    if (ui->tab == ONLINE_TAB_FRIENDS) {
-        c_pill(c, 92, 17, 44, 11, OP_SEL, OP_GOLD, OP_SEL_LO);
-        c_narrow_center(c, 92, 44, 19, "FRIENDS", OP_SELTXT, true);
+    if (ui->tab == ONLINE_TAB_CHAT) {
+        c_pill(c, 83, 17, 50, 11, OP_SEL, OP_GOLD, OP_SEL_LO);
+        c_narrow_center(c, 83, 50, 19, "CHAT", OP_SELTXT, true);
+    } else if (show_unread) {
+        c_micro_badge(c, 83, 17, 50, 11, chat_lbl, OP_AMBER_BG, OP_GOLD, OP_GOLD_HI);
     } else {
-        c_narrow(c, 93, 19, "FRIENDS", OP_DIM, true);
+        c_narrow_center(c, 83, 50, 19, "CHAT", OP_DIM, true);
     }
-    c_vline(c, 137, 19, 7, OP_SUBLINE);
+    c_vline(c, 135, 19, 7, OP_SUBLINE);
 
-    if (ui->tab == ONLINE_TAB_PROFILE) {
-        c_pill(c, 140, 17, 44, 11, OP_SEL, OP_GOLD, OP_SEL_LO);
-        c_narrow_center(c, 140, 44, 19, "PROFILE", OP_SELTXT, true);
+    if (ui->tab == ONLINE_TAB_ONLINE || ui->tab == ONLINE_TAB_FRIENDS) {
+        c_pill(c, 138, 17, 44, 11, OP_SEL, OP_GOLD, OP_SEL_LO);
+        c_narrow_center(c, 138, 44, 19,
+                        ui->tab == ONLINE_TAB_FRIENDS ? "FRNDS" : "ONLINE",
+                        OP_SELTXT, true);
     } else {
-        c_narrow(c, 141, 19, "PROFILE", OP_DIM, true);
+        c_narrow_center(c, 138, 44, 19, "ONLINE", OP_DIM, true);
     }
 
     const char *reg = online_region_code(ui->profile.region);
+    const char *who = ui->profile.tag[0] ? ui->profile.tag : ui->profile.handle;
     char badge[40];
-    snprintf(badge, sizeof badge, "%s \xc2\xb7 %s", ui->profile.handle, reg);
+    snprintf(badge, sizeof badge, "%s \xc2\xb7 %s", who, reg);
     int bw = c_narrow_width(badge);
     int bx = ONLINE_SAFE_X1 - 1 - bw;
-    if (bx < 192) bx = 192;
+    if (bx < 194) bx = 194;
     c_fill(c, bx - 6, 21, 3, 3, ui->authenticated ? OP_GREEN : OP_GOLD);
-    c_narrow(c, bx, 19, ui->profile.handle, OP_GOLD, true);
-    int w1 = c_narrow_width(ui->profile.handle);
-    c_narrow(c, bx + w1 + 2, 19, "\xc2\xb7", OP_LINE, false);
-    c_narrow(c, bx + w1 + 7, 19, reg, OP_GREEN_HI, true);
+    int w1 = c_narrow_width(who);
+    c_narrow_clipped(c, bx, 19, who, OP_GOLD, true, ONLINE_SAFE_X1 - bx - 30);
+    if (bx + w1 + 26 <= ONLINE_SAFE_X1) {
+        c_narrow(c, bx + w1 + 2, 19, "\xc2\xb7", OP_LINE, false);
+        c_narrow(c, bx + w1 + 7, 19, reg, OP_GREEN_HI, true);
+    }
 }
 
 static void draw_footer_keys(online_canvas_t *c, const char *const *keys,
@@ -1259,9 +1298,101 @@ static void draw_centered_or_clipped(online_canvas_t *c, int x0, int w, int y,
     else c_narrow_clipped(c, x0, y, s, col, shadow, w);
 }
 
+static const lounge_ring_t *active_chat_ring(const online_ui_t *ui)
+{
+    if (ui->chat_on_room && ui->in_room) return &ui->room_chat;
+    return &ui->lobby_chat;
+}
+
+static lounge_ring_t *active_chat_ring_mut(online_ui_t *ui)
+{
+    if (ui->chat_on_room && ui->in_room) return &ui->room_chat;
+    return &ui->lobby_chat;
+}
+
+static int collect_visible_lounge_msgs(const online_ui_t *ui, const lounge_ring_t *ring,
+                                       int out_idx[ONLINE_LOUNGE_MAX_MSGS])
+{
+    int n = 0;
+    if (!ui || !ring) return 0;
+    for (int i = 0; i < ring->count && n < ONLINE_LOUNGE_MAX_MSGS; i++) {
+        if (online_lounge_msg_visible(&ui->mute_list, &ring->msgs[i])) {
+            if (out_idx) out_idx[n] = i;
+            n++;
+        }
+    }
+    return n;
+}
+
+static void draw_lounge_news_banner(const online_ui_t *ui, online_canvas_t *c,
+                                    int x, int y, int w)
+{
+    c_bevel_box(c, x, y, w, 12, OP_AMBER_BG, OP_CARD_LO,
+                OP_GOLD, OP_GOLD_HI, OP_GOLD_LO, false, 1);
+    c_micro_badge(c, x + 2, y + 1, 29, 10, "NEWS", OP_GOLD, OP_GOLD_HI, OP_BG);
+    const char *ann = ui->lounge_announcement[0]
+                      ? ui->lounge_announcement
+                      : "SCANLINE LOUNGE LIVE * PRESS L/R FOR CHAT";
+    c_narrow_clipped(c, x + 34, y + 3, ann, OP_GOLD_HI, true, w - 38);
+}
+
+static void draw_lounge_msg_line(const online_ui_t *ui, online_canvas_t *c,
+                                 int x, int y, int max_w,
+                                 const lounge_msg_t *m, bool highlighted)
+{
+    if (!m || max_w <= 12) return;
+    int cx = x;
+    int rem = max_w;
+    bool is_self = (ui->profile.tag[0] && !strcasecmp(m->nick, ui->profile.tag));
+
+    if (m->kind == LOUNGE_MSG_NEWS) {
+        const char *pfx = "[NEWS] ";
+        int pw = c_narrow_width(pfx) + 2;
+        c_narrow(c, cx, y, pfx, OP_GOLD, highlighted);
+        cx += pw; rem -= pw;
+        if (rem > 6) c_narrow_clipped(c, cx, y, m->text, OP_GOLD_HI, highlighted, rem);
+    } else if (m->kind == LOUNGE_MSG_ROOM) {
+        const char *pfx = "[ROOM] ";
+        int pw = c_narrow_width(pfx) + 2;
+        c_narrow(c, cx, y, pfx, OP_CYAN, true);
+        cx += pw; rem -= pw;
+        if (rem > 6) c_narrow_clipped(c, cx, y, m->text, highlighted ? OP_SELTXT : OP_CYAN, highlighted, rem);
+    } else if (m->kind == LOUNGE_MSG_INVITE) {
+        char pfx[40];
+        snprintf(pfx, sizeof pfx, "[INV] %s: ", m->nick[0] ? m->nick : "HOST");
+        int pw = c_narrow_width(pfx) + 2;
+        c_narrow_clipped(c, cx, y, pfx, OP_CYAN, true, rem);
+        cx += pw; rem -= pw;
+        if (rem > 6) c_narrow_clipped(c, cx, y, m->text, highlighted ? OP_SELTXT : OP_GOLD_HI, highlighted, rem);
+    } else if (m->kind == LOUNGE_MSG_ACTION) {
+        char pfx[32];
+        snprintf(pfx, sizeof pfx, "* %s ", m->nick[0] ? m->nick : "PLAYER");
+        int pw = c_narrow_width(pfx) + 2;
+        c_narrow_clipped(c, cx, y, pfx, OP_ORANGE, highlighted, rem);
+        cx += pw; rem -= pw;
+        if (rem > 6) c_narrow_clipped(c, cx, y, m->text, OP_GOLD, highlighted, rem);
+    } else if (m->kind == LOUNGE_MSG_SYS) {
+        const char *pfx = "* ";
+        int pw = c_narrow_width(pfx) + 2;
+        c_narrow(c, cx, y, pfx, OP_MUTED, false);
+        cx += pw; rem -= pw;
+        if (rem > 6) c_narrow_clipped(c, cx, y, m->text, highlighted ? OP_TEXT : OP_DIM, highlighted, rem);
+    } else {
+        char pfx[28];
+        snprintf(pfx, sizeof pfx, "<%s> ", m->nick[0] ? m->nick : "PLAYER");
+        int pw = c_narrow_width(pfx) + 2;
+        c_narrow_clipped(c, cx, y, pfx, is_self ? OP_GOLD : OP_GREEN_HI, highlighted, rem);
+        cx += pw; rem -= pw;
+        if (rem > 6) c_narrow_clipped(c, cx, y, m->text, highlighted ? OP_SELTXT : OP_TEXT, highlighted, rem);
+    }
+}
+
 static void draw_lobbies_tate(const online_ui_t *ui, online_canvas_t *c)
 {
     draw_header_tabs(ui, c);
+
+    /* Top Gold Announcement Banner (x:16..224, y:32..44) */
+    draw_lounge_news_banner(ui, c, ONLINE_TATE_SAFE_X0, 32, ONLINE_TATE_SAFE_X1 - ONLINE_TATE_SAFE_X0);
 
     int vis_idx[ONLINE_MAX_ROOMS];
     int vis_count = build_visible_rooms(ui, vis_idx);
@@ -1283,11 +1414,11 @@ static void draw_lobbies_tate(const online_ui_t *ui, online_canvas_t *c)
         int pw = (sf == ONLINE_SYS_TATE) ? 28 : ((sf == ONLINE_SYS_SNES) ? 26 : 20);
         bool act = ((int)sf == eff_filter);
         if (act && sf == ONLINE_SYS_TATE) {
-            c_micro_badge(c, px, 33, pw, 12, lbl, OP_CYAN, OP_WHITE, OP_BG);
+            c_micro_badge(c, px, 46, pw, 12, lbl, OP_CYAN, OP_WHITE, OP_BG);
         } else if (act) {
-            c_micro_badge(c, px, 34, pw, 10, lbl, OP_SEL, OP_GOLD, OP_SELTXT);
+            c_micro_badge(c, px, 47, pw, 10, lbl, OP_SEL, OP_GOLD, OP_SELTXT);
         } else {
-            c_micro_badge(c, px, 34, pw, 10, lbl, OP_BAND_LO, OP_SUBLINE, OP_DIM);
+            c_micro_badge(c, px, 47, pw, 10, lbl, OP_BAND_LO, OP_SUBLINE, OP_DIM);
         }
         px += pw + 2;
     }
@@ -1297,14 +1428,14 @@ static void draw_lobbies_tate(const online_ui_t *ui, online_canvas_t *c)
         snprintf(live_str, sizeof live_str, "%d LIVE", vis_count);
     else
         snprintf(live_str, sizeof live_str, "OFFLINE");
-    c_narrow_right(c, ONLINE_TATE_SAFE_X1, 36, live_str, ui->authenticated ? OP_GREEN : OP_ORANGE, false);
+    c_narrow_right(c, ONLINE_TATE_SAFE_X1, 49, live_str, ui->authenticated ? OP_GREEN : OP_ORANGE, false);
 
     /* Column header strip */
-    c_hline(c, 16, 47, 208, OP_SUBLINE);
-    c_narrow(c, 20, 50, "TATE ROOMS (2/<>:SYS)", OP_MUTED, false);
-    c_narrow(c, 147, 50, "PING", OP_MUTED, false);
-    c_narrow_right(c, 222, 50, "ROM", OP_MUTED, false);
-    c_hline(c, 16, 58, 208, OP_SUBLINE);
+    c_hline(c, 16, 60, 208, OP_SUBLINE);
+    c_narrow(c, 20, 62, "TATE ROOMS (2/<>:SYS)", OP_MUTED, false);
+    c_narrow(c, 147, 62, "PING", OP_MUTED, false);
+    c_narrow_right(c, 222, 62, "ROM", OP_MUTED, false);
+    c_hline(c, 16, 70, 208, OP_SUBLINE);
 
     const online_room_summary_t *sel_room = NULL;
     const online_rom_entry_t *sel_match = NULL;
@@ -1314,29 +1445,29 @@ static void draw_lobbies_tate(const online_ui_t *ui, online_canvas_t *c)
         for (int i = 0; i < ui->roms.count; i++)
             if (ui->roms.items[i].core == ARCADE_TATE) tate_rom_cnt++;
 
-        c_bevel_box(c, 16, 74, 208, 128, OP_CARD_HI, OP_CARD_LO,
+        c_bevel_box(c, 16, 82, 208, 128, OP_CARD_HI, OP_CARD_LO,
                     OP_SUBLINE, OP_BAND_HI, OP_MODAL, false, 1);
         const char *empty_hdr = !ui->authenticated ? "OFFLINE MODE" : "NO TATE LOBBIES";
         int ew = (int)strlen(empty_hdr) * 8;
-        c_text8(c, 16 + (208 - ew) / 2, 90, empty_hdr, OP_GOLD, true, -1);
+        c_text8(c, 16 + (208 - ew) / 2, 98, empty_hdr, OP_GOLD, true, -1);
         if (!ui->authenticated) {
             char diag[96];
             format_offline_diag(ui, diag, sizeof diag);
-            draw_centered_or_clipped(c, 20, 200, 108, diag, OP_ORANGE, false);
-            c_narrow_center(c, 16, 208, 122, "CHECK SERVER IN ONLINE.CFG", OP_TEXT, false);
-            c_narrow_center(c, 16, 208, 138, "ONLY VERTICAL TATE ROOMS SHOWN", OP_CYAN, false);
-            c_narrow_center(c, 16, 208, 152, "2 OR </>: SYS  \xc2\xb7  1: CODE", OP_DIM, false);
+            draw_centered_or_clipped(c, 20, 200, 116, diag, OP_ORANGE, false);
+            c_narrow_center(c, 16, 208, 130, "CHECK SERVER IN ONLINE.CFG", OP_TEXT, false);
+            c_narrow_center(c, 16, 208, 146, "ONLY VERTICAL TATE ROOMS SHOWN", OP_CYAN, false);
+            c_narrow_center(c, 16, 208, 160, "2 OR </>: SYS  \xc2\xb7  1: CODE", OP_DIM, false);
         } else {
-            c_narrow_center(c, 16, 208, 114, "PRESS + TO HOST A TATE GAME", OP_TEXT, false);
-            c_narrow_center(c, 16, 208, 130, "ONLY VERTICAL TATE ROOMS SHOWN", OP_CYAN, false);
-            c_narrow_center(c, 16, 208, 146, "2 OR </>: SYS  \xc2\xb7  1: CODE", OP_DIM, false);
+            c_narrow_center(c, 16, 208, 122, "PRESS + TO HOST A TATE GAME", OP_TEXT, false);
+            c_narrow_center(c, 16, 208, 138, "ONLY VERTICAL TATE ROOMS SHOWN", OP_CYAN, false);
+            c_narrow_center(c, 16, 208, 154, "2 OR </>: SYS  \xc2\xb7  1: CODE", OP_DIM, false);
         }
         char rc[48];
         snprintf(rc, sizeof rc, "%d TATE ZIPS INDEXED ON SD", tate_rom_cnt);
-        c_narrow_center(c, 16, 208, 170, rc, OP_GREEN_HI, false);
+        c_narrow_center(c, 16, 208, 178, rc, OP_GREEN_HI, false);
     } else {
-        int y = 62;
-        const int row_h = 34, gap = 3;
+        int y = 72;
+        const int row_h = 33, gap = 3;
         for (int row = 0; row < 5 && (cur_top + row) < vis_count; row++) {
             int vidx = cur_top + row;
             const online_room_summary_t *r = &ui->rooms[vis_idx[vidx]];
@@ -1363,7 +1494,7 @@ static void draw_lobbies_tate(const online_ui_t *ui, online_canvas_t *c)
             int sub_c   = is_sel ? OP_GOLD_HI : (is_full ? OP_MUTED : OP_DIM);
 
             /* Line 1: Title (8x8, max 16 chars) + Core pill + [TATE] pill */
-            c_text8(c, 22, y + 4, r->title, title_c, true, 16);
+            c_text8(c, 22, y + 3, r->title, title_c, true, 16);
             tate_core_badge_t cf = tate_core_from_engine(r->engine);
             const char *clbl = tate_core_badge_label(cf);
             int cbg = (cf == TATE_BADGE_CPS1) ? OP_AMBER_BG
@@ -1372,8 +1503,8 @@ static void draw_lobbies_tate(const online_ui_t *ui, online_canvas_t *c)
             int cbd = (cf == TATE_BADGE_CPS1) ? OP_ORANGE
                     : (cf == TATE_BADGE_CPS2) ? OP_PURPLE
                     : (cf == TATE_BADGE_MAME) ? OP_GREEN : OP_LINE;
-            c_micro_badge(c, 159, y + 3, 28, 10, clbl, cbg, is_sel ? OP_GOLD_HI : cbd, OP_WHITE);
-            c_micro_badge(c, 189, y + 3, 30, 10, "TATE", OP_CYAN_BG, is_sel ? OP_GOLD_HI : OP_CYAN, OP_WHITE);
+            c_micro_badge(c, 159, y + 2, 28, 10, clbl, cbg, is_sel ? OP_GOLD_HI : cbd, OP_WHITE);
+            c_micro_badge(c, 189, y + 2, 30, 10, "TATE", OP_CYAN_BG, is_sel ? OP_GOLD_HI : OP_CYAN, OP_WHITE);
 
             /* Line 2: Host · P/Max | Ping | ROM status */
             char meta[64];
@@ -1381,68 +1512,67 @@ static void draw_lobbies_tate(const online_ui_t *ui, online_canvas_t *c)
             int curp = (r->players >= 0 && r->players <= 9) ? r->players : 0;
             snprintf(meta, sizeof meta, "%s \xc2\xb7 %d/%d",
                      r->host_tag[0] ? r->host_tag : "HOST", curp, maxp);
-            c_narrow_clipped(c, 22, y + 19, meta, sub_c, is_sel, 114);
+            c_narrow_clipped(c, 22, y + 18, meta, sub_c, is_sel, 114);
 
             int pms = r->ping_ms > 0 ? r->ping_ms : (ui->server_ping_ms > 0 ? ui->server_ping_ms : 24);
             if (pms > 999) pms = 999;
             int pcol_id = ping_color(pms);
-            c_draw_signal_bars(c, 139, y + 19, ping_bars(pms), pcol_id);
+            c_draw_signal_bars(c, 139, y + 18, ping_bars(pms), pcol_id);
             char pstr[16];
             snprintf(pstr, sizeof pstr, "%dMS", pms);
-            c_narrow(c, 148, y + 19, pstr, pcol_id, true);
+            c_narrow(c, 148, y + 18, pstr, pcol_id, true);
 
             if (is_full)
-                c_micro_badge(c, 179, y + 17, 40, 11, "FULL", OP_BAND, OP_SUBLINE, OP_DIM);
+                c_micro_badge(c, 179, y + 16, 40, 11, "FULL", OP_BAND, OP_SUBLINE, OP_DIM);
             else if (match)
-                c_micro_badge(c, 179, y + 17, 40, 11, "MATCH", OP_GREEN_BG, OP_GREEN, OP_GREEN_HI);
+                c_micro_badge(c, 179, y + 16, 40, 11, "MATCH", OP_GREEN_BG, OP_GREEN, OP_GREEN_HI);
             else
-                c_micro_badge(c, 179, y + 17, 40, 11, "NO ROM", OP_SELRED, OP_RED, OP_RED_HI);
+                c_micro_badge(c, 179, y + 16, 40, 11, "NO ROM", OP_SELRED, OP_RED, OP_RED_HI);
 
             y += row_h + gap;
         }
     }
 
-    /* Inspector strip (y=248..286) */
-    c_hline(c, 16, 248, 208, OP_LINE);
+    /* Bottom 2-line live #lobby pulse strip (y=251..287) */
+    c_hline(c, 16, 251, 208, OP_LINE);
+    c_fill(c, 16, 252, 208, 36, OP_CARD);
+    int lvis[ONLINE_LOUNGE_MAX_MSGS];
+    int lcnt = collect_visible_lounge_msgs(ui, &ui->lobby_chat, lvis);
     if (ui->toast_timer > 0 && ui->toast[0]) {
-        c_fill(c, 18, 255, 3, 3, ui->toast_is_err ? OP_RED : OP_GOLD);
-        c_narrow_clipped(c, 24, 253, ui->toast, ui->toast_is_err ? OP_RED_HI : OP_GOLD_HI, true, 198);
-        c_narrow(c, 18, 265, "240P TATE VERTICAL \xc2\xb7 ZERO-WHIPLASH", OP_CYAN, false);
-        c_narrow(c, 18, 276, "CPS1 / CPS2 / FBA2012 / MAME2003+", OP_DIM, false);
-    } else if (sel_room) {
-        char line1[80], cnt[16], line2[80], code_s[20];
-        if (sel_match) {
-            c_fill(c, 18, 255, 3, 3, OP_GREEN);
-            snprintf(line1, sizeof line1, "%.18s \xc2\xb7 ZIP SHA MATCH", sel_match->title);
-            c_narrow_clipped(c, 24, 253, line1, OP_GREEN_HI, true, 168);
+        c_fill(c, 18, 257, 3, 3, ui->toast_is_err ? OP_RED : OP_GOLD);
+        c_narrow_clipped(c, 24, 255, ui->toast, ui->toast_is_err ? OP_RED_HI : OP_GOLD_HI, true, 198);
+        if (lcnt > 0) {
+            draw_lounge_msg_line(ui, c, 18, 267, 204, &ui->lobby_chat.msgs[lvis[lcnt - 1]], false);
         } else {
-            c_fill(c, 18, 255, 3, 3, OP_RED);
-            snprintf(line1, sizeof line1, "%.18s \xc2\xb7 ZIP NOT ON SD", sel_room->title);
-            c_narrow_clipped(c, 24, 253, line1, OP_RED_HI, true, 168);
+            c_narrow(c, 18, 267, "#LOBBY: PRESS R TO OPEN CHAT", OP_DIM, false);
         }
-        snprintf(cnt, sizeof cnt, "%d/%d", cur_sel + 1, vis_count);
-        c_narrow_right(c, 222, 253, cnt, OP_GOLD, true);
-
-        int reg_i = online_region_from_code(sel_room->region);
-        snprintf(line2, sizeof line2, "%s \xc2\xb7 %s %dF",
-                 online_region_label(reg_i),
-                 !strcasecmp(sel_room->mode, "rollback") ? "ROLLBACK" : "LOCKSTEP",
-                 sel_room->delay);
-        c_narrow_clipped(c, 18, 265, line2, OP_DIM, false, 140);
-        snprintf(code_s, sizeof code_s, "CODE: %s", sel_room->code);
-        c_narrow_right(c, 222, 265, code_s, OP_GOLD, false);
-
-        char line3[64];
-        snprintf(line3, sizeof line3, "CORE: %s \xc2\xb7 TATE 240P CRT",
-                 online_engine_short_label(sel_room->engine));
-        c_narrow_clipped(c, 18, 276, line3, OP_CYAN, false, 204);
+    } else if (lcnt > 0) {
+        if (lcnt >= 2) {
+            draw_lounge_msg_line(ui, c, 18, 255, 204, &ui->lobby_chat.msgs[lvis[lcnt - 2]], false);
+            draw_lounge_msg_line(ui, c, 18, 266, 204, &ui->lobby_chat.msgs[lvis[lcnt - 1]], false);
+        } else {
+            draw_lounge_msg_line(ui, c, 18, 255, 204, &ui->lobby_chat.msgs[lvis[lcnt - 1]], false);
+            c_narrow(c, 18, 266, "#LOBBY LIVE \xc2\xb7 PRESS R TO CHAT", OP_MUTED, false);
+        }
+    } else if (sel_room) {
+        char line1[80], line2[64];
+        snprintf(line1, sizeof line1, "%.18s \xc2\xb7 %s",
+                 sel_match ? sel_match->title : sel_room->title,
+                 sel_match ? "ZIP MATCH" : "NO ZIP");
+        c_narrow_clipped(c, 18, 255, line1, sel_match ? OP_GREEN_HI : OP_RED_HI, true, 170);
+        snprintf(line2, sizeof line2, "CODE:%s \xc2\xb7 R:CHAT", sel_room->code);
+        c_narrow_clipped(c, 18, 266, line2, OP_GOLD, false, 204);
     } else {
-        c_fill(c, 18, 255, 3, 3, OP_CYAN);
-        c_narrow(c, 24, 253, "TATE ONLINE \xc2\xb7 VERTICAL ARCADE", OP_TEXT, true);
-        char rel[64];
-        snprintf(rel, sizeof rel, "RELAY: %s \xc2\xb7 240P TATE", online_region_label(ui->profile.region));
-        c_narrow_clipped(c, 18, 265, rel, OP_DIM, false, 204);
-        c_narrow(c, 18, 276, "CPS1 / CPS2 / FBA2012 / MAME2003+", OP_MUTED, false);
+        c_narrow(c, 18, 255, "#LOBBY: NO MESSAGES YET", OP_DIM, false);
+        c_narrow(c, 18, 266, "PRESS R TO OPEN SCANLINE CHAT", OP_MUTED, false);
+    }
+    if (sel_room) {
+        char code_s[48];
+        snprintf(code_s, sizeof code_s, "#LOBBY \xc2\xb7 CODE:%s \xc2\xb7 %d/%d",
+                 sel_room->code, cur_sel + 1, vis_count);
+        c_narrow_clipped(c, 18, 277, code_s, OP_MUTED, false, 204);
+    } else {
+        c_narrow(c, 18, 277, "#LOBBY PULSE \xc2\xb7 R:CHAT", OP_MUTED, false);
     }
 
     const char *keys[4] = { "A", "+", "1", "B" };
@@ -1461,6 +1591,9 @@ static void draw_lobbies_screen(const online_ui_t *ui, online_canvas_t *c)
 
     draw_header_tabs(ui, c);
 
+    /* Top Gold Announcement Bar (x:16..304, y:32..44) */
+    draw_lounge_news_banner(ui, c, ONLINE_SAFE_X0, 32, ONLINE_SAFE_X1 - ONLINE_SAFE_X0);
+
     int vis_idx[ONLINE_MAX_ROOMS];
     int vis_count = build_visible_rooms(ui, vis_idx);
     int cur_sel = ui->room_sel;
@@ -1468,8 +1601,7 @@ static void draw_lobbies_screen(const online_ui_t *ui, online_canvas_t *c)
     int cur_top = ui->room_top;
     if (cur_top > cur_sel) cur_top = cur_sel;
 
-    /* Sub-header: Unified dynamic live-only system pills (ALL always shown; NES/SNES/GEN/ARC/TATE
-     * ONLY when >=1 live room) + ALL|CLASSIC|MODDED filter strip + live count. Strictly inside x:16..304. */
+    /* Sub-header: Unified dynamic live-only system pills + ALL|CLASSIC|MODDED + live count. */
     int pills[ONLINE_SYS_COUNT];
     int npills = online_ui_build_dynamic_pills(ui, pills);
     int eff_sys = effective_active_filter(ui);
@@ -1490,14 +1622,13 @@ static void draw_lobbies_screen(const online_ui_t *ui, online_canvas_t *c)
                 else if (sf == ONLINE_SYS_NES)     { bg = OP_AMBER_BG; bd = OP_GOLD;   tc = OP_GOLD_HI; }
                 else                               { bg = OP_SEL;      bd = OP_GOLD;   tc = OP_SELTXT; }
             }
-            c_micro_badge(c, px, 34, pw, 10, lbl, bg, bd, tc);
+            c_micro_badge(c, px, 46, pw, 10, lbl, bg, bd, tc);
             px += pw + 2;
         }
-        c_vline(c, px + 1, 35, 8, OP_SUBLINE);
+        c_vline(c, px + 1, 47, 8, OP_SUBLINE);
         px += 4;
     }
 
-    /* Mod filter pills: ALL | CLASSIC | MODDED (compact when all 6 system tabs are live) */
     bool compact_mod = (npills >= 6);
     const char *flbls[3] = { "ALL", compact_mod ? "STD" : "CLASSIC", compact_mod ? "MOD" : "MODDED" };
     const int fw[3] = { 20, compact_mod ? 22 : 43, compact_mod ? 22 : 38 };
@@ -1506,7 +1637,7 @@ static void draw_lobbies_screen(const online_ui_t *ui, online_canvas_t *c)
         int bg = act ? (i == 2 ? OP_BLUE_BG : OP_SEL) : OP_BAND_LO;
         int bd = act ? (i == 2 ? OP_PURPLE : OP_GOLD) : OP_SUBLINE;
         int tc = act ? OP_SELTXT : OP_DIM;
-        c_micro_badge(c, px, 34, fw[i], 10, flbls[i], bg, bd, tc);
+        c_micro_badge(c, px, 46, fw[i], 10, flbls[i], bg, bd, tc);
         px += fw[i] + 2;
     }
 
@@ -1515,25 +1646,23 @@ static void draw_lobbies_screen(const online_ui_t *ui, online_canvas_t *c)
         snprintf(live_str, sizeof live_str, "%d LIVE", vis_count);
     else
         snprintf(live_str, sizeof live_str, "OFFLINE");
-    c_narrow_right(c, 304, 36, live_str, ui->authenticated ? OP_GREEN : OP_ORANGE, false);
+    c_narrow_right(c, 304, 48, live_str, ui->authenticated ? OP_GREEN : OP_ORANGE, false);
 
     /* Column header strip */
-    c_hline(c, 16, 47, 288, OP_SUBLINE);
-    c_narrow(c, 22, 50, "GAME / HOST (L/R:MOD 2:SYS)", OP_MUTED, false);
-    c_narrow(c, 202, 50, "PING", OP_MUTED, false);
-    c_narrow(c, 236, 50, "PLR", OP_MUTED, false);
-    c_narrow(c, 269, 50, "ROM", OP_MUTED, false);
     c_hline(c, 16, 58, 288, OP_SUBLINE);
+    c_narrow(c, 22, 60, "GAME / HOST (L/R:TAB 2:SYS)", OP_MUTED, false);
+    c_narrow(c, 202, 60, "PING", OP_MUTED, false);
+    c_narrow(c, 236, 60, "PLR", OP_MUTED, false);
+    c_narrow(c, 269, 60, "ROM", OP_MUTED, false);
+    c_hline(c, 16, 67, 288, OP_SUBLINE);
 
-    int y = 61;
-    const int row_h = 27, gap = 3;
+    int y = 69;
+    const int row_h = 26, gap = 2;
     const online_room_summary_t *sel_room = NULL;
     const online_rom_entry_t *sel_match = NULL;
-    const online_rom_entry_t *sel_base_match = NULL;
-    bool sel_has_local_patch = false;
 
     if (vis_count == 0) {
-        c_bevel_box(c, 16, 70, 288, 86, OP_CARD_HI, OP_CARD_LO,
+        c_bevel_box(c, 16, 74, 288, 96, OP_CARD_HI, OP_CARD_LO,
                     OP_SUBLINE, OP_BAND_HI, OP_MODAL, false, 1);
         const char *empty_hdr = !ui->authenticated ? "OFFLINE MODE"
                                 : (eff_sys == ONLINE_SYS_ARCADE ? "NO ARCADE LOBBIES"
@@ -1544,27 +1673,27 @@ static void draw_lobbies_screen(const online_ui_t *ui, online_canvas_t *c)
                                 : (ui->mod_filter == ONLINE_FILTER_CLASSIC ? "NO CLASSIC LOBBIES"
                                 : "NO LIVE LOBBIES"))))));
         int eh_w = (int)strlen(empty_hdr) * 8;
-        c_text8(c, 16 + (288 - eh_w) / 2, 82, empty_hdr, OP_GOLD, true, -1);
+        c_text8(c, 16 + (288 - eh_w) / 2, 86, empty_hdr, OP_GOLD, true, -1);
         if (!ui->authenticated) {
             char diag[96];
             format_offline_diag(ui, diag, sizeof diag);
-            draw_centered_or_clipped(c, 22, 276, 100, diag, OP_ORANGE, false);
-            c_narrow_center(c, 16, 288, 114,
+            draw_centered_or_clipped(c, 22, 276, 104, diag, OP_ORANGE, false);
+            c_narrow_center(c, 16, 288, 118,
                             "CHECK SERVER URL IN SD:/MENU240/ONLINE.CFG",
                             OP_TEXT, false);
         } else {
-            c_narrow_center(c, 16, 288, 102,
+            c_narrow_center(c, 16, 288, 106,
                             "PRESS + TO HOST NES / SNES / GEN / ARCADE",
                             OP_TEXT, false);
-            c_narrow_center(c, 16, 288, 116,
-                            "2: ACTIVE SYS \xc2\xb7 L/R: MOD \xc2\xb7 1: CODE", OP_DIM, false);
+            c_narrow_center(c, 16, 288, 120,
+                            "R: OPEN #LOBBY CHAT \xc2\xb7 2: SYS \xc2\xb7 1: CODE", OP_DIM, false);
         }
         int online_p = ui->patches.count + ui->snes_patches.count + ui->genesis_patches.count;
         int total_p = ui->total_sd_patches > online_p ? ui->total_sd_patches : online_p;
         char rom_cnt[72];
         snprintf(rom_cnt, sizeof rom_cnt, "%d ROMS \xc2\xb7 %d %s ON SD",
                  ui->roms.count, total_p, total_p == 1 ? "PATCH" : "PATCHES");
-        c_narrow_center(c, 16, 288, 134, rom_cnt, OP_GREEN_HI, false);
+        c_narrow_center(c, 16, 288, 140, rom_cnt, OP_GREEN_HI, false);
     } else {
         for (int row = 0; row < 4 && (cur_top + row) < vis_count; row++) {
             int vidx = cur_top + row;
@@ -1595,8 +1724,6 @@ static void draw_lobbies_screen(const online_ui_t *ui, online_canvas_t *c)
             if (is_sel) {
                 sel_room = r;
                 sel_match = match ? match : (can_local_mod ? base_match : NULL);
-                sel_base_match = base_match;
-                sel_has_local_patch = can_local_mod;
             }
 
             if (is_sel) {
@@ -1614,11 +1741,11 @@ static void draw_lobbies_screen(const online_ui_t *ui, online_canvas_t *c)
 
             /* Line 1: Title (8x8) + [NES]/[FDS]/[SNES]/[GEN]/[ARC]/[TATE] + optional [MOD] badge */
             int max_chars = (is_snes || is_tate) ? (r->is_modded ? 13 : 17) : (r->is_modded ? 14 : 18);
-            int tw = c_text8(c, 23, y + 4, r->title, title_c, true, max_chars);
+            int tw = c_text8(c, 23, y + 3, r->title, title_c, true, max_chars);
             int tag_x = 23 + tw + 4;
             if (is_tate) {
                 if (tag_x + 27 <= 193) {
-                    c_micro_badge(c, tag_x, y + 3, 27, 10, "TATE",
+                    c_micro_badge(c, tag_x, y + 2, 27, 10, "TATE",
                                   OP_CYAN_BG,
                                   is_sel ? OP_GOLD_HI : OP_CYAN,
                                   OP_WHITE);
@@ -1626,7 +1753,7 @@ static void draw_lobbies_screen(const online_ui_t *ui, online_canvas_t *c)
                 }
             } else if (is_arc) {
                 if (tag_x + 21 <= 193) {
-                    c_micro_badge(c, tag_x, y + 3, 21, 10, "ARC",
+                    c_micro_badge(c, tag_x, y + 2, 21, 10, "ARC",
                                   OP_AMBER_BG,
                                   is_sel ? OP_GOLD_HI : OP_ORANGE,
                                   OP_WHITE);
@@ -1634,7 +1761,7 @@ static void draw_lobbies_screen(const online_ui_t *ui, online_canvas_t *c)
                 }
             } else if (is_gen) {
                 if (tag_x + 21 <= 193) {
-                    c_micro_badge(c, tag_x, y + 3, 21, 10, "GEN",
+                    c_micro_badge(c, tag_x, y + 2, 21, 10, "GEN",
                                   OP_BLUE_BG,
                                   is_sel ? OP_GOLD_HI : OP_BLUE,
                                   OP_WHITE);
@@ -1642,14 +1769,14 @@ static void draw_lobbies_screen(const online_ui_t *ui, online_canvas_t *c)
                 }
             } else if (is_snes) {
                 if (tag_x + 27 <= 193) {
-                    c_micro_badge(c, tag_x, y + 3, 27, 10, "SNES",
+                    c_micro_badge(c, tag_x, y + 2, 27, 10, "SNES",
                                   OP_BLUE_BG,
                                   is_sel ? OP_GOLD_HI : OP_PURPLE,
                                   OP_WHITE);
                     tag_x += 29;
                 }
             } else if (tag_x + 21 <= 193) {
-                c_micro_badge(c, tag_x, y + 3, 21, 10,
+                c_micro_badge(c, tag_x, y + 2, 21, 10,
                               !strcasecmp(r->system, "fds") ? "FDS" : "NES",
                               is_sel ? OP_SEL_LO : OP_BAND,
                               is_sel ? OP_GOLD : OP_LINE,
@@ -1657,7 +1784,7 @@ static void draw_lobbies_screen(const online_ui_t *ui, online_canvas_t *c)
                 tag_x += 23;
             }
             if (r->is_modded && tag_x + 25 <= 193) {
-                c_micro_badge(c, tag_x, y + 3, 25, 10, "MOD",
+                c_micro_badge(c, tag_x, y + 2, 25, 10, "MOD",
                               OP_BLUE_BG, OP_PURPLE, OP_WHITE);
             }
 
@@ -1683,95 +1810,74 @@ static void draw_lobbies_screen(const online_ui_t *ui, online_canvas_t *c)
                 if (c_narrow_width(meta) > 170)
                     snprintf(meta, sizeof meta, "%s \xc2\xb7 %s \xc2\xb7 %s", hname, eng_lbl, vstr);
             }
-            c_narrow_clipped(c, 23, y + 16, meta, sub_c, is_sel, 170);
+            c_narrow_clipped(c, 23, y + 15, meta, sub_c, is_sel, 170);
 
             /* Right columns: Ping | Players | ROM/MOD badge */
             int pms = r->ping_ms > 0 ? r->ping_ms : (ui->server_ping_ms > 0 ? ui->server_ping_ms : 24);
             if (pms > 999) pms = 999;
             int pcol_id = ping_color(pms);
-            c_draw_signal_bars(c, 194, y + 10, ping_bars(pms), pcol_id);
+            c_draw_signal_bars(c, 194, y + 9, ping_bars(pms), pcol_id);
             char pstr[16];
             snprintf(pstr, sizeof pstr, "%dMS", pms);
-            c_narrow(c, 203, y + 10, pstr, pcol_id, true);
+            c_narrow(c, 203, y + 9, pstr, pcol_id, true);
 
             char plr[16];
             int maxp = (r->max_players > 0 && r->max_players <= 9) ? r->max_players : 2;
             int curp = (r->players >= 0 && r->players <= 9) ? r->players : 0;
             snprintf(plr, sizeof plr, "%d/%d", curp, maxp);
-            c_narrow(c, 236, y + 10, plr, plr_c, true);
+            c_narrow(c, 236, y + 9, plr, plr_c, true);
 
             if (is_full) {
-                c_micro_badge(c, 257, y + 8, 42, 11, "FULL", OP_BAND, OP_SUBLINE, OP_DIM);
+                c_micro_badge(c, 257, y + 7, 42, 11, "FULL", OP_BAND, OP_SUBLINE, OP_DIM);
             } else if (match || can_local_mod) {
-                c_micro_badge(c, 257, y + 8, 42, 11, "MATCH", OP_GREEN_BG, OP_GREEN, OP_GREEN_HI);
+                c_micro_badge(c, 257, y + 7, 42, 11, "MATCH", OP_GREEN_BG, OP_GREEN, OP_GREEN_HI);
             } else if (can_host_dl) {
-                c_micro_badge(c, 257, y + 8, 42, 11, "GET MOD", OP_CYAN_BG, OP_CYAN, OP_WHITE);
+                c_micro_badge(c, 257, y + 7, 42, 11, "GET MOD", OP_CYAN_BG, OP_CYAN, OP_WHITE);
             } else {
-                c_micro_badge(c, 257, y + 8, 42, 11, "NO ROM", OP_SELRED, OP_RED, OP_RED_HI);
+                c_micro_badge(c, 257, y + 7, 42, 11, "NO ROM", OP_SELRED, OP_RED, OP_RED_HI);
             }
 
             y += row_h + gap;
         }
     }
 
-    /* Selected-room inspector strip (y=181..206) */
+    /* Bottom 2-line live #lobby pulse strip (x:16..304, y:181..207) */
     c_hline(c, 16, 181, 288, OP_LINE);
+    c_fill(c, 16, 182, 288, 25, OP_CARD);
+    int lvis[ONLINE_LOUNGE_MAX_MSGS];
+    int lcnt = collect_visible_lounge_msgs(ui, &ui->lobby_chat, lvis);
     if (ui->toast_timer > 0 && ui->toast[0]) {
         c_fill(c, 18, 187, 3, 3, ui->toast_is_err ? OP_RED : OP_GOLD);
         c_narrow_clipped(c, 24, 185, ui->toast, ui->toast_is_err ? OP_RED_HI : OP_GOLD_HI, true, 276);
-        c_narrow(c, 18, 196, "240P NTSC \xc2\xb7 FCEUGX / SNES9X / GEN / ARCADE", OP_DIM, false);
-    } else if (sel_room) {
-        char line1[96], cnt[24], line2[96], code_s[20];
-        if (sel_room->is_modded && sel_room->patch.present) {
-            char kbs[20];
-            format_patch_kb(sel_room->patch.size, kbs, sizeof kbs);
-            if (sel_match) {
-                c_fill(c, 18, 187, 3, 3, OP_GREEN);
-                snprintf(line1, sizeof line1, "MOD: %.24s (%s) \xc2\xb7 %s",
-                         sel_room->patch.name, kbs,
-                         sel_has_local_patch ? "LOCAL PATCH MATCH" : "ROM MATCH");
-                c_narrow_clipped(c, 24, 185, line1, OP_GREEN_HI, true, 250);
-            } else if (sel_base_match && sel_room->patch.available) {
-                c_fill(c, 18, 187, 3, 3, OP_CYAN);
-                snprintf(line1, sizeof line1, "BASE MATCH \xc2\xb7 %.18s (%s)",
-                         sel_room->patch.name, kbs);
-                c_narrow_clipped(c, 24, 185, line1, OP_CYAN, true, 250);
-            } else {
-                c_fill(c, 18, 187, 3, 3, OP_RED);
-                snprintf(line1, sizeof line1, "MOD: %.24s (%s) \xc2\xb7 BASE ROM MISSING",
-                         sel_room->patch.name, kbs);
-                c_narrow_clipped(c, 24, 185, line1, OP_RED_HI, true, 250);
-            }
-        } else if (sel_match) {
-            c_fill(c, 18, 187, 3, 3, OP_GREEN);
-            snprintf(line1, sizeof line1, "%.36s \xc2\xb7 SHA-256 ROM MATCH ON SD", sel_match->title);
-            if (c_narrow_width(line1) > 250)
-                snprintf(line1, sizeof line1, "%.24s \xc2\xb7 SHA-256 MATCH ON SD", sel_match->title);
-            c_narrow_clipped(c, 24, 185, line1, OP_GREEN_HI, true, 250);
+        if (lcnt > 0) {
+            draw_lounge_msg_line(ui, c, 18, 196, 282, &ui->lobby_chat.msgs[lvis[lcnt - 1]], false);
         } else {
-            c_fill(c, 18, 187, 3, 3, OP_RED);
-            snprintf(line1, sizeof line1, "%.36s \xc2\xb7 ROM NOT FOUND ON SD", sel_room->title);
-            if (c_narrow_width(line1) > 250)
-                snprintf(line1, sizeof line1, "%.24s \xc2\xb7 NOT FOUND ON SD", sel_room->title);
-            c_narrow_clipped(c, 24, 185, line1, OP_RED_HI, true, 250);
+            c_narrow(c, 18, 196, "#LOBBY: PRESS R TO OPEN SCANLINE CHAT", OP_DIM, false);
         }
-        snprintf(cnt, sizeof cnt, "%d/%d", cur_sel + 1, vis_count);
-        c_narrow_right(c, 303, 185, cnt, OP_GOLD, true);
-
-        int reg_i = online_region_from_code(sel_room->region);
-        snprintf(line2, sizeof line2, "RELAY: %s \xc2\xb7 %s %dF \xc2\xb7 240P NTSC",
-                 online_region_label(reg_i),
-                 !strcasecmp(sel_room->mode, "rollback") ? "ROLLBACK" : "LOCKSTEP",
-                 sel_room->delay);
-        c_narrow_clipped(c, 18, 196, line2, OP_DIM, false, 224);
-        snprintf(code_s, sizeof code_s, "CODE: %s", sel_room->code);
-        c_narrow_right(c, 303, 196, code_s, OP_GOLD, false);
+    } else if (lcnt > 0) {
+        if (lcnt >= 2) {
+            draw_lounge_msg_line(ui, c, 18, 185, 250, &ui->lobby_chat.msgs[lvis[lcnt - 2]], false);
+            draw_lounge_msg_line(ui, c, 18, 196, 250, &ui->lobby_chat.msgs[lvis[lcnt - 1]], false);
+        } else {
+            draw_lounge_msg_line(ui, c, 18, 185, 250, &ui->lobby_chat.msgs[lvis[lcnt - 1]], false);
+            c_narrow(c, 18, 196, "#LOBBY LIVE \xc2\xb7 PRESS R TO CHAT", OP_MUTED, false);
+        }
+        c_micro_badge(c, 270, 184, 32, 10, "#LOB", OP_BAND, OP_LINE, OP_GOLD);
+        if (sel_room && sel_room->code[0]) {
+            c_narrow_right(c, 302, 196, sel_room->code, OP_DIM, false);
+        }
+    } else if (sel_room) {
+        char line1[96], line2[96];
+        snprintf(line1, sizeof line1, "%.30s \xc2\xb7 %s",
+                 sel_match ? sel_match->title : sel_room->title,
+                 sel_match ? "SHA-256 MATCH" : "NOT ON SD");
+        c_narrow_clipped(c, 18, 185, line1, sel_match ? OP_GREEN_HI : OP_RED_HI, true, 244);
+        snprintf(line2, sizeof line2, "CODE: %s \xc2\xb7 R: OPEN #LOBBY CHAT", sel_room->code);
+        c_narrow_clipped(c, 18, 196, line2, OP_DIM, false, 280);
     } else {
         c_fill(c, 18, 187, 3, 3, OP_GOLD);
-        c_narrow(c, 24, 185, "SCANLINE ONLINE \xc2\xb7 FCEUGX / SNES9X / GEN / ARCADE", OP_TEXT, true);
-        char rel[64];
-        snprintf(rel, sizeof rel, "RELAY: %s \xc2\xb7 240P NTSC", online_region_label(ui->profile.region));
-        c_narrow(c, 18, 196, rel, OP_DIM, false);
+        c_narrow(c, 24, 185, "#LOBBY: SCANLINE LOUNGE READY", OP_TEXT, true);
+        c_narrow(c, 18, 196, "PRESS R FOR IRC CHAT \xc2\xb7 ONLINE ROSTER", OP_DIM, false);
     }
 
     const char *keys[4] = { "A", "+", "1", "B" };
@@ -1779,6 +1885,550 @@ static void draw_lobbies_screen(const online_ui_t *ui, online_canvas_t *c)
     const int pcols[4]  = { OP_GOLD, OP_GOLD, OP_GOLD, OP_DIM };
     const int lcols[4]  = { OP_TEXT, OP_TEXT, OP_TEXT, OP_TEXT };
     draw_footer_keys(c, keys, lbls, pcols, lcols, 4);
+}
+
+/* ------------------------- Scanline Lounge: CHAT Tab ----------------------- */
+
+static const char *const QUICKCHAT_ITEMS[8] = {
+    "GGs!",
+    "Rematch?",
+    "Join my room!",
+    "Good connection!",
+    "Anyone up for SNES?",
+    "Anyone up for Arcade?",
+    "Anyone up for Shmups?",
+    "1 min / BRB",
+};
+
+static const char *const QUICKCHAT_CATS[8] = {
+    "MATCH", "MATCH", "INVITE", "NET", "LFG", "LFG", "LFG", "STATUS"
+};
+
+static const char *const OSK_LOWER[4][10] = {
+    { "1","2","3","4","5","6","7","8","9","0" },
+    { "q","w","e","r","t","y","u","i","o","p" },
+    { "a","s","d","f","g","h","j","k","l","/" },
+    { "z","x","c","v","b","n","m",".",",","-" },
+};
+
+static const char *const OSK_UPPER[4][10] = {
+    { "!","@","#","$","%","^","&","*","(",")" },
+    { "Q","W","E","R","T","Y","U","I","O","P" },
+    { "A","S","D","F","G","H","J","K","L","?" },
+    { "Z","X","C","V","B","N","M",":","_","!" },
+};
+
+static void draw_chat_input_bar(const online_ui_t *ui, online_canvas_t *c,
+                                int x, int y, int w, int h, bool focused)
+{
+    c_bevel_box(c, x, y, w, h,
+                focused ? OP_CARD_HI : OP_MODAL,
+                OP_MODAL,
+                focused ? OP_GOLD : OP_SUBLINE,
+                focused ? OP_GOLD_HI : OP_BAND_HI,
+                OP_SHADOW, false, 1);
+
+    c_narrow(c, x + 5, y + 6, ">", focused ? OP_GOLD_HI : OP_MUTED, true);
+
+    const char *hint = ui->kb_connected ? "ENT" : "A:OSK";
+    int hw = c_narrow_width(hint) + 8;
+    if (hw < 24) hw = 24;
+    c_micro_badge(c, x + w - hw - 3, y + (h - 11) / 2, hw, 11, hint,
+                  focused ? OP_AMBER_BG : OP_BAND,
+                  focused ? OP_GOLD : OP_SUBLINE,
+                  focused ? OP_GOLD_HI : OP_DIM);
+
+    int text_x = x + 13;
+    int max_tw = w - hw - 20;
+    int len = (int)strlen(ui->chat_input);
+    int cur = ui->chat_cursor;
+    if (cur < 0) cur = 0;
+    if (cur > len) cur = len;
+
+    if (len == 0) {
+        c_narrow_clipped(c, text_x, y + 6,
+                         ui->kb_connected ? "TYPE MESSAGE OR /CMD..." : "PRESS A TO TYPE OR X QUICK-CHAT",
+                         OP_MUTED, false, max_tw);
+        if (focused && ((ui->frame / 20u) & 1u) == 0u) {
+            c_fill(c, text_x, y + 5, 2, 9, OP_GOLD_HI);
+        }
+        return;
+    }
+
+    /* Scroll text horizontally so cursor is always visible inside input well */
+    int start = 0;
+    while (start < cur) {
+        char seg[ONLINE_LOUNGE_TEXT_MAX];
+        int seg_n = cur - start;
+        if (seg_n >= (int)sizeof seg) seg_n = (int)sizeof seg - 1;
+        memcpy(seg, ui->chat_input + start, (size_t)seg_n);
+        seg[seg_n] = 0;
+        if (c_narrow_width(seg) + 6 <= max_tw) break;
+        start++;
+    }
+    c_narrow_clipped(c, text_x, y + 6, ui->chat_input + start, OP_SELTXT, true, max_tw);
+
+    if (focused && ((ui->frame / 20u) & 1u) == 0u) {
+        char seg[ONLINE_LOUNGE_TEXT_MAX];
+        int seg_n = cur - start;
+        if (seg_n < 0) seg_n = 0;
+        if (seg_n >= (int)sizeof seg) seg_n = (int)sizeof seg - 1;
+        memcpy(seg, ui->chat_input + start, (size_t)seg_n);
+        seg[seg_n] = 0;
+        int cx = text_x + (seg_n > 0 ? c_narrow_width(seg) + 2 : 0);
+        if (cx < text_x + max_tw) {
+            c_fill(c, cx, y + 5, 2, 9, OP_GOLD_HI);
+        }
+    }
+}
+
+static void draw_chat_common(const online_ui_t *ui, online_canvas_t *c, bool tate)
+{
+    draw_header_tabs(ui, c);
+
+    int sx0 = tate ? ONLINE_TATE_SAFE_X0 : ONLINE_SAFE_X0;
+    int sx1 = tate ? ONLINE_TATE_SAFE_X1 : ONLINE_SAFE_X1;
+    int sw  = sx1 - sx0;
+
+    /* Channel strip (y=32..44) */
+    bool on_room = (ui->chat_on_room && ui->in_room);
+    c_micro_badge(c, sx0, 33, 44, 10, "#LOBBY",
+                  !on_room ? OP_SEL : OP_BAND_LO,
+                  !on_room ? OP_GOLD : OP_SUBLINE,
+                  !on_room ? OP_SELTXT : OP_DIM);
+    c_micro_badge(c, sx0 + 47, 33, 42, 10, "#ROOM",
+                  on_room ? OP_CYAN_BG : OP_BAND_LO,
+                  on_room ? OP_CYAN : (ui->in_room ? OP_LINE : OP_SUBLINE),
+                  on_room ? OP_WHITE : (ui->in_room ? OP_TEXT : OP_MUTED));
+    if (ui->kb_connected) {
+        c_micro_badge(c, sx0 + 92, 33, 20, 10, "KB", OP_GREEN_BG, OP_GREEN, OP_GREEN_HI);
+    }
+
+    char stat[32];
+    if (ui->toast_timer > 0 && ui->toast[0]) {
+        c_narrow_right(c, sx1, 35, ui->toast, ui->toast_is_err ? OP_RED_HI : OP_GOLD_HI, false);
+    } else {
+        snprintf(stat, sizeof stat, "%d ONLINE \xc2\xb7 2:CH", ui->online_player_count);
+        c_narrow_right(c, sx1, 35, stat, ui->authenticated ? OP_GREEN_HI : OP_ORANGE, false);
+    }
+
+    /* Recessed IRC terminal box */
+    int term_y = 46;
+    int term_h = tate ? 218 : 140;
+    int max_lines = tate ? 18 : 12;
+    c_recessed_well(c, sx0, term_y, sw, term_h);
+
+    const lounge_ring_t *ring = active_chat_ring(ui);
+    int vis_idx[ONLINE_LOUNGE_MAX_MSGS];
+    int vis_cnt = collect_visible_lounge_msgs(ui, ring, vis_idx);
+
+    bool sel_joinable = false;
+    if (vis_cnt == 0) {
+        int cy = term_y + (term_h / 2) - 12;
+        c_narrow_center(c, sx0, sw, cy,
+                        on_room ? "#ROOM CHAT READY" : "SCANLINE #LOBBY IRC LOUNGE",
+                        OP_GOLD, true);
+        c_narrow_center(c, sx0, sw, cy + 12,
+                        "TYPE ON USB KB \xc2\xb7 A: OSK \xc2\xb7 X: QUICK-CHAT",
+                        OP_DIM, false);
+    } else {
+        int scroll = ui->chat_scroll;
+        int max_scroll = vis_cnt > max_lines ? (vis_cnt - max_lines) : 0;
+        if (scroll < 0) scroll = 0;
+        if (scroll > max_scroll) scroll = max_scroll;
+
+        int end_idx = vis_cnt - scroll;
+        int start_idx = end_idx - max_lines;
+        if (start_idx < 0) start_idx = 0;
+
+        int cur_sel = ui->chat_sel;
+        if (cur_sel < 0) cur_sel = 0;
+        if (cur_sel >= vis_cnt) cur_sel = vis_cnt - 1;
+
+        int ly = term_y + 4;
+        for (int i = start_idx; i < end_idx; i++) {
+            const lounge_msg_t *m = &ring->msgs[vis_idx[i]];
+            bool is_sel = (ui->chat_focus_history && i == cur_sel);
+            bool joinable = ((m->kind == LOUNGE_MSG_ROOM || m->kind == LOUNGE_MSG_INVITE) &&
+                             m->room_id[0] != 0);
+            if (is_sel) {
+                sel_joinable = joinable;
+                c_fill(c, sx0 + 2, ly - 1, sw - 4, 10, joinable ? OP_CYAN_BG : OP_SEL);
+                c_fill(c, sx0 + 2, ly - 1, 2, 10, joinable ? OP_CYAN : OP_GOLD_HI);
+            }
+            int line_w = sw - 8;
+            if (is_sel && joinable) {
+                int bw = tate ? 30 : 38;
+                c_micro_badge(c, sx1 - bw - 3, ly - 1, bw, 9,
+                              tate ? "JOIN" : "A:JOIN", OP_CYAN, OP_WHITE, OP_BG);
+                line_w -= (bw + 6);
+            }
+            draw_lounge_msg_line(ui, c, sx0 + 5, ly, line_w, m, is_sel);
+            ly += 11;
+        }
+        /* Subtle scrollbar indicator when history overflows */
+        if (vis_cnt > max_lines) {
+            int track_h = term_h - 8;
+            int thumb_h = (track_h * max_lines) / vis_cnt;
+            if (thumb_h < 10) thumb_h = 10;
+            int thumb_y = term_y + 4 + ((track_h - thumb_h) * (max_scroll - scroll)) / (max_scroll > 0 ? max_scroll : 1);
+            c_fill(c, sx1 - 3, term_y + 4, 1, track_h, OP_SUBLINE);
+            c_fill(c, sx1 - 3, thumb_y, 1, thumb_h, OP_GOLD);
+        }
+    }
+
+    /* Input bar */
+    int inp_y = tate ? 266 : 188;
+    int inp_h = tate ? 20 : 19;
+    draw_chat_input_bar(ui, c, sx0, inp_y, sw, inp_h, !ui->chat_focus_history);
+
+    /* Footer */
+    const char *keys[4] = { "A", "X", "2", "B" };
+    const char *lbls[4] = {
+        ui->chat_focus_history ? (sel_joinable ? "JOIN" : "INPUT") : "TYPE",
+        "QUICK",
+        "CHAN",
+        ui->chat_focus_history ? "INPUT" : "BACK"
+    };
+    const int pcols[4] = {
+        (ui->chat_focus_history && sel_joinable) ? OP_CYAN : OP_GOLD,
+        OP_GOLD, OP_GOLD, OP_DIM
+    };
+    const int lcols[4] = { OP_TEXT, OP_TEXT, OP_TEXT, OP_TEXT };
+    draw_footer_keys(c, keys, lbls, pcols, lcols, 4);
+}
+
+/* ------------------------- Scanline Lounge: ONLINE Tab --------------------- */
+
+static void draw_online_common(const online_ui_t *ui, online_canvas_t *c, bool tate)
+{
+    draw_header_tabs(ui, c);
+
+    int sx0 = tate ? ONLINE_TATE_SAFE_X0 : ONLINE_SAFE_X0;
+    int sx1 = tate ? ONLINE_TATE_SAFE_X1 : ONLINE_SAFE_X1;
+    int sw  = sx1 - sx0;
+
+    c_text8(c, sx0, 34, tate ? "ONLINE" : "ONLINE ROSTER", OP_GOLD, true, -1);
+    char cnt_s[32];
+    snprintf(cnt_s, sizeof cnt_s, "%d LIVE", ui->online_player_count);
+    c_narrow_right(c, sx1, 36, cnt_s, ui->authenticated ? OP_GREEN_HI : OP_ORANGE, false);
+
+    c_hline(c, sx0, 46, sw, OP_SUBLINE);
+    c_narrow(c, sx0 + 4, 49, "PLAYER / ACTIVITY", OP_MUTED, false);
+    if (!tate) c_narrow(c, sx1 - 92, 49, "REG", OP_MUTED, false);
+    c_narrow_right(c, sx1 - 4, 49, "ACTION", OP_MUTED, false);
+    c_hline(c, sx0, 57, sw, OP_SUBLINE);
+
+    int total = ui->online_player_count;
+    int vis = tate ? 5 : 4;
+    int row_h = tate ? 35 : 28;
+    int gap = tate ? 3 : 2;
+    int cur_sel = ui->online_sel;
+    if (cur_sel >= total) cur_sel = total > 0 ? total - 1 : 0;
+    int cur_top = ui->online_top;
+    if (cur_top > cur_sel) cur_top = cur_sel;
+
+    const lounge_player_t *sel_pl = (total > 0) ? &ui->online_players[cur_sel] : NULL;
+
+    if (total == 0) {
+        c_bevel_box(c, sx0, 70, sw, tate ? 120 : 92, OP_CARD_HI, OP_CARD_LO,
+                    OP_SUBLINE, OP_BAND_HI, OP_MODAL, false, 1);
+        const char *hdr = ui->authenticated ? "NO OTHER PLAYERS YET" : "OFFLINE MODE";
+        c_text8(c, sx0 + (sw - (int)strlen(hdr) * 8) / 2, 92, hdr, OP_GOLD, true, -1);
+        c_narrow_center(c, sx0, sw, 114,
+                        "ONLINE PLAYERS APPEAR HERE LIVE", OP_TEXT, false);
+        c_narrow_center(c, sx0, sw, 128,
+                        "1: FRIENDS/BLOCKS \xc2\xb7 -: PROFILE", OP_DIM, false);
+    } else {
+        int y = 60;
+        for (int row = 0; row < vis && (cur_top + row) < total; row++) {
+            int idx = cur_top + row;
+            const lounge_player_t *pl = &ui->online_players[idx];
+            bool is_sel = (idx == cur_sel);
+            bool is_self = (ui->profile.tag[0] && !strcasecmp(pl->nick, ui->profile.tag));
+            bool is_hosting = (!strcasecmp(pl->status, "hosting") && pl->room_id[0] != 0);
+            bool is_match = !strcasecmp(pl->status, "in_match");
+            bool is_muted = online_lounge_is_muted(&ui->mute_list, pl->nick);
+
+            if (is_sel) {
+                c_bevel_box(c, sx0, y, sw, row_h, OP_SEL_HI, OP_SEL_LO,
+                            OP_GOLD, OP_GOLD_HI, OP_SEL_LO, false, 1);
+                c_fill(c, sx0 + 1, y + 1, 2, row_h - 2, OP_GOLD_HI);
+            } else {
+                c_bevel_box(c, sx0, y, sw, row_h, OP_CARD_HI, OP_CARD_LO,
+                            OP_SUBLINE, OP_BAND_HI, OP_MODAL, false, 1);
+            }
+
+            int nx = sx0 + 7;
+            int nw = c_text8(c, nx, y + 4, pl->nick[0] ? pl->nick : "PLAYER",
+                             is_sel ? OP_SELTXT : (is_self ? OP_GOLD : OP_TEXT),
+                             true, tate ? 13 : 16);
+            int bx = nx + nw + 4;
+            if (is_self && bx + 26 <= sx1 - 60) {
+                c_micro_badge(c, bx, y + 3, 24, 10, "YOU", OP_AMBER_BG, OP_GOLD, OP_GOLD_HI);
+                bx += 26;
+            }
+            if (is_muted && bx + 34 <= sx1 - 60) {
+                c_micro_badge(c, bx, y + 3, 32, 10, "MUTE", OP_SELRED, OP_RED, OP_RED_HI);
+            }
+
+            char act_s[80];
+            int act_col = is_sel ? OP_GOLD_HI : OP_DIM;
+            if (is_hosting) {
+                snprintf(act_s, sizeof act_s, "HOSTING: %s", pl->game[0] ? pl->game : "ROOM");
+                act_col = is_sel ? OP_SELTXT : OP_CYAN;
+            } else if (is_match) {
+                snprintf(act_s, sizeof act_s, "IN MATCH: %s", pl->game[0] ? pl->game : "GAME");
+                act_col = is_sel ? OP_GOLD_HI : OP_PURPLE;
+            } else {
+                strcpy(act_s, "IN LOBBY");
+                act_col = is_sel ? OP_GOLD_HI : OP_GREEN_HI;
+            }
+            c_narrow_clipped(c, nx, y + (tate ? 19 : 16), act_s, act_col, is_sel,
+                             tate ? (sw - 68) : (sw - 104));
+
+            if (!tate) {
+                const char *reg = pl->region[0] ? pl->region : "US-E";
+                c_micro_badge(c, sx1 - 92, y + 8, 32, 11, reg, OP_BAND, OP_SUBLINE, OP_TEXT);
+            } else {
+                const char *reg = pl->region[0] ? pl->region : "US-E";
+                c_narrow_right(c, sx1 - 6, y + 4, reg, OP_DIM, false);
+            }
+
+            if (is_hosting) {
+                c_micro_badge(c, sx1 - 54, y + (tate ? 18 : 8), 48, 11, "JOIN",
+                              OP_CYAN_BG, OP_CYAN, OP_WHITE);
+            } else {
+                c_micro_badge(c, sx1 - 54, y + (tate ? 18 : 8), 48, 11, "PING",
+                              OP_AMBER_BG, OP_GOLD, OP_GOLD_HI);
+            }
+
+            y += row_h + gap;
+        }
+    }
+
+    int iy = tate ? 251 : 181;
+    c_hline(c, sx0, iy, sw, OP_LINE);
+    c_fill(c, sx0, iy + 1, sw, tate ? 36 : 25, OP_CARD);
+    if (ui->toast_timer > 0 && ui->toast[0]) {
+        c_narrow_clipped(c, sx0 + 4, iy + 5, ui->toast,
+                         ui->toast_is_err ? OP_RED_HI : OP_GOLD_HI, true, sw - 8);
+        c_narrow_clipped(c, sx0 + 4, iy + 16, "1: FRIENDS/BLOCKS \xc2\xb7 -: PROFILE TAG",
+                         OP_DIM, false, sw - 8);
+    } else if (sel_pl) {
+        bool is_hosting = (!strcasecmp(sel_pl->status, "hosting") && sel_pl->room_id[0] != 0);
+        char l1[96];
+        if (is_hosting)
+            snprintf(l1, sizeof l1, "A: JOIN %s (%s)", sel_pl->nick, sel_pl->game[0] ? sel_pl->game : "ROOM");
+        else
+            snprintf(l1, sizeof l1, "A: QUICK-PING @%s IN #LOBBY", sel_pl->nick);
+        c_narrow_clipped(c, sx0 + 4, iy + 5, l1, is_hosting ? OP_CYAN : OP_GOLD_HI, true, sw - 8);
+        c_narrow_clipped(c, sx0 + 4, iy + 16, "1: FRIENDS/BLOCKS \xc2\xb7 -: PROFILE TAG",
+                         OP_DIM, false, sw - 8);
+    } else {
+        c_narrow_clipped(c, sx0 + 4, iy + 5, "SCANLINE LOUNGE LIVE ROSTER", OP_TEXT, true, sw - 8);
+        c_narrow_clipped(c, sx0 + 4, iy + 16, "1: FRIENDS/BLOCKS \xc2\xb7 -: PROFILE TAG", OP_DIM, false, sw - 8);
+    }
+
+    bool sel_host = (sel_pl && !strcasecmp(sel_pl->status, "hosting") && sel_pl->room_id[0] != 0);
+    const char *keys[4] = { "A", "1", "-", "B" };
+    const char *lbls[4] = { sel_host ? "JOIN" : "PING", "FRND", "PROF", "BACK" };
+    const int pcols[4]  = { sel_host ? OP_CYAN : OP_GOLD, OP_GOLD, OP_GOLD, OP_DIM };
+    const int lcols[4]  = { OP_TEXT, OP_TEXT, OP_TEXT, OP_TEXT };
+    draw_footer_keys(c, keys, lbls, pcols, lcols, 4);
+}
+
+/* ------------------------- Quick-Chat Wheel Modal -------------------------- */
+
+static void draw_quickchat_popup(const online_ui_t *ui, online_canvas_t *c)
+{
+    c_dim_backdrop(c);
+    bool tate = c->rot90;
+    int mx = tate ? 20 : 24;
+    int my = tate ? 38 : 26;
+    int mw = tate ? 200 : 272;
+    int mh = tate ? 242 : 186;
+
+    c_bevel_box(c, mx, my, mw, mh, OP_CARD_HI, OP_CARD_LO,
+                OP_GOLD, OP_GOLD_HI, OP_LINE_LO, true, 2);
+    c_vgrad(c, mx + 2, my + 2, mw - 4, 20, OP_BAND_HI, OP_BAND_LO);
+    c_hline(c, mx + 2, my + 22, mw - 4, OP_LINE);
+
+    c_text8(c, mx + 10, my + 8, "QUICK CHAT", OP_GOLD, true, -1);
+    c_micro_badge(c, mx + mw - 54, my + 6, 46, 11,
+                  (ui->chat_on_room && ui->in_room) ? "#ROOM" : "#LOBBY",
+                  (ui->chat_on_room && ui->in_room) ? OP_CYAN_BG : OP_SEL,
+                  (ui->chat_on_room && ui->in_room) ? OP_CYAN : OP_GOLD,
+                  OP_SELTXT);
+
+    int total = ui->in_room ? 9 : 8;
+    int sel = ui->quickchat_sel;
+    if (sel < 0) sel = 0;
+    if (sel >= total) sel = total - 1;
+
+    int cy = my + 27;
+    if (ui->in_room) {
+        bool is_sel = (sel == 0);
+        c_bevel_box(c, mx + 8, cy, mw - 16, 20,
+                    is_sel ? OP_CYAN : OP_CYAN_BG,
+                    is_sel ? OP_CYAN_BG : OP_MODAL,
+                    is_sel ? OP_WHITE : OP_CYAN,
+                    OP_WHITE, OP_SHADOW, false, 1);
+        char inv[64];
+        snprintf(inv, sizeof inv, "SEND ROOM INVITE: %.18s",
+                 ui->active_room.title[0] ? ui->active_room.title : "MY ROOM");
+        c_narrow_center(c, mx + 8, mw - 16, cy + 6, inv, is_sel ? OP_SELTXT : OP_CYAN, true);
+        cy += 24;
+    }
+
+    if (tate) {
+        int rh = ui->in_room ? 19 : 21;
+        int gap = 2;
+        for (int i = 0; i < 8; i++) {
+            int idx = ui->in_room ? (i + 1) : i;
+            bool is_sel = (sel == idx);
+            c_bevel_box(c, mx + 8, cy, mw - 16, rh,
+                        is_sel ? OP_SEL_HI : OP_BAND,
+                        is_sel ? OP_SEL_LO : OP_CARD_LO,
+                        is_sel ? OP_GOLD : OP_SUBLINE,
+                        is_sel ? OP_GOLD_HI : OP_BAND_HI, OP_MODAL, false, 1);
+            if (is_sel) c_fill(c, mx + 9, cy + 1, 2, rh - 2, OP_GOLD_HI);
+            c_narrow_clipped(c, mx + 14, cy + (rh - 7) / 2, QUICKCHAT_ITEMS[i],
+                             is_sel ? OP_SELTXT : OP_TEXT, is_sel, mw - 64);
+            c_micro_badge(c, mx + mw - 44, cy + (rh - 10) / 2, 32, 10, QUICKCHAT_CATS[i],
+                          OP_BAND_LO, is_sel ? OP_GOLD : OP_SUBLINE, is_sel ? OP_GOLD_HI : OP_MUTED);
+            cy += rh + gap;
+        }
+    } else {
+        int col_w = (mw - 22) / 2; /* 125px each */
+        int rh = ui->in_room ? 25 : 30;
+        int gap = 4;
+        for (int i = 0; i < 8; i++) {
+            int idx = ui->in_room ? (i + 1) : i;
+            bool is_sel = (sel == idx);
+            int col = i & 1;
+            int row = i >> 1;
+            int bx = mx + 8 + col * (col_w + 6);
+            int by = cy + row * (rh + gap);
+            c_bevel_box(c, bx, by, col_w, rh,
+                        is_sel ? OP_SEL_HI : OP_BAND,
+                        is_sel ? OP_SEL_LO : OP_CARD_LO,
+                        is_sel ? OP_GOLD : OP_SUBLINE,
+                        is_sel ? OP_GOLD_HI : OP_BAND_HI, OP_MODAL, false, 1);
+            if (is_sel) c_fill(c, bx + 1, by + 1, 2, rh - 2, OP_GOLD_HI);
+            c_narrow_clipped(c, bx + 6, by + 4, QUICKCHAT_ITEMS[i],
+                             is_sel ? OP_SELTXT : OP_TEXT, is_sel, col_w - 10);
+            c_narrow(c, bx + 6, by + rh - 10, QUICKCHAT_CATS[i],
+                     is_sel ? OP_GOLD_HI : OP_MUTED, false);
+        }
+    }
+
+    c_hline(c, mx + 8, my + mh - 18, mw - 16, OP_SUBLINE);
+    c_narrow_center(c, mx, mw, my + mh - 12,
+                    tate ? "A:SEND   B:CANCEL" : "D-PAD: PICK    A: SEND NOW    B: CANCEL",
+                    OP_GOLD, false);
+}
+
+/* ------------------------- 240p On-Screen Keyboard Modal ------------------- */
+
+static void draw_osk_popup(const online_ui_t *ui, online_canvas_t *c)
+{
+    c_dim_backdrop(c);
+    bool tate = c->rot90;
+    int mx = tate ? 18 : 18;
+    int my = tate ? 36 : 28;
+    int mw = tate ? 202 : 282;
+    int mh = tate ? 244 : 186;
+
+    c_bevel_box(c, mx, my, mw, mh, OP_CARD_HI, OP_CARD_LO,
+                OP_GOLD, OP_GOLD_HI, OP_LINE_LO, true, 2);
+    c_vgrad(c, mx + 2, my + 2, mw - 4, 18, OP_BAND_HI, OP_BAND_LO);
+    c_hline(c, mx + 2, my + 20, mw - 4, OP_LINE);
+
+    c_text8(c, mx + 8, my + 7, tate ? "240P KEYBOARD" : "ON-SCREEN KEYBOARD", OP_GOLD, true, -1);
+    c_micro_badge(c, mx + mw - 56, my + 5, 48, 11,
+                  ui->osk_shift ? "SHIFT" : "LOWER",
+                  ui->osk_shift ? OP_SEL : OP_BAND,
+                  ui->osk_shift ? OP_GOLD : OP_SUBLINE,
+                  ui->osk_shift ? OP_GOLD_HI : OP_DIM);
+
+    /* Text preview well */
+    int wy = my + 24;
+    int wh = tate ? 22 : 18;
+    c_recessed_well(c, mx + 8, wy, mw - 16, wh);
+    int len = (int)strlen(ui->chat_input);
+    char cnt[16];
+    snprintf(cnt, sizeof cnt, "%d/120", len);
+    int cw_s = c_narrow_width(cnt);
+    c_narrow_right(c, mx + mw - 12, wy + (wh - 7) / 2, cnt, OP_MUTED, false);
+
+    int max_tw = mw - 28 - cw_s;
+    int start = 0;
+    while (start < len && c_narrow_width(ui->chat_input + start) + 8 > max_tw) start++;
+    c_narrow_clipped(c, mx + 12, wy + (wh - 7) / 2, ui->chat_input + start, OP_SELTXT, true, max_tw);
+    if (((ui->frame / 20u) & 1u) == 0u) {
+        int cx = mx + 12 + (len > start ? c_narrow_width(ui->chat_input + start) + 2 : 0);
+        if (cx < mx + 12 + max_tw) c_fill(c, cx, wy + 4, 2, wh - 8, OP_GOLD_HI);
+    }
+
+    /* 5x10 Compact QWERTY Grid */
+    int kw = tate ? 18 : 26;
+    int kh = tate ? 26 : 21;
+    int gap_x = 1;
+    int gap_y = tate ? 4 : 3;
+    int grid_w = 10 * kw + 9 * gap_x;
+    int gx0 = mx + (mw - grid_w) / 2;
+    int gy0 = wy + wh + (tate ? 8 : 6);
+
+    for (int r = 0; r < 4; r++) {
+        for (int col = 0; col < 10; col++) {
+            bool sel = (ui->osk_r == r && ui->osk_c == col);
+            int kx = gx0 + col * (kw + gap_x);
+            int ky = gy0 + r * (kh + gap_y);
+            const char *lbl = ui->osk_shift ? OSK_UPPER[r][col] : OSK_LOWER[r][col];
+            c_bevel_box(c, kx, ky, kw, kh,
+                        sel ? OP_SEL_HI : OP_BAND,
+                        sel ? OP_SEL_LO : OP_CARD_LO,
+                        sel ? OP_GOLD_HI : OP_SUBLINE,
+                        sel ? OP_WHITE : OP_BAND_HI,
+                        OP_MODAL, false, 1);
+            if (tate) {
+                c_narrow_center(c, kx, kw, ky + (kh - 7) / 2, lbl, sel ? OP_SELTXT : OP_TEXT, sel);
+            } else {
+                c_text8(c, kx + (kw - 8) / 2, ky + (kh - 8) / 2, lbl, sel ? OP_SELTXT : OP_TEXT, sel, 1);
+            }
+        }
+    }
+
+    /* Row 4: SHIFT (0-1), SPACE (2-5), DEL (6-7), SEND (8-9) */
+    int ry = gy0 + 4 * (kh + gap_y);
+    static const struct { int c0, span; const char *lbl; const char *tlbl; } acts[4] = {
+        { 0, 2, "SHIFT", "SHFT" },
+        { 2, 4, "SPACE", "SPACE" },
+        { 6, 2, "DEL",   "DEL" },
+        { 8, 2, "SEND",  "SEND" },
+    };
+    for (int a = 0; a < 4; a++) {
+        int ax = gx0 + acts[a].c0 * (kw + gap_x);
+        int aw = acts[a].span * kw + (acts[a].span - 1) * gap_x;
+        bool sel = (ui->osk_r == 4 && ui->osk_c >= acts[a].c0 && ui->osk_c < acts[a].c0 + acts[a].span);
+        int bg_t = (a == 3) ? (sel ? OP_GREEN : OP_GREEN_BG)
+                 : (a == 0 && ui->osk_shift) ? OP_SEL_HI
+                 : (sel ? OP_SEL_HI : OP_BAND);
+        int bg_b = (a == 3) ? OP_GREEN_LO : (sel ? OP_SEL_LO : OP_CARD_LO);
+        int bd   = (a == 3) ? (sel ? OP_WHITE : OP_GREEN)
+                 : (sel ? OP_GOLD_HI : OP_LINE);
+        c_bevel_box(c, ax, ry, aw, kh, bg_t, bg_b, bd,
+                    sel ? OP_WHITE : OP_BAND_HI, OP_MODAL, false, 1);
+        c_narrow_center(c, ax, aw, ry + (kh - 7) / 2,
+                        tate ? acts[a].tlbl : acts[a].lbl,
+                        sel ? OP_SELTXT : (a == 3 ? OP_GREEN_HI : OP_GOLD_HI), sel);
+    }
+
+    c_hline(c, mx + 8, my + mh - 18, mw - 16, OP_SUBLINE);
+    c_narrow_center(c, mx, mw, my + mh - 12,
+                    tate ? "A:KEY -:DEL X:SHFT +:SEND" : "A:KEY  -:DEL  X:SHIFT  +:SEND  B:CLOSE",
+                    OP_GOLD, false);
 }
 
 /* ------------------------- Friends / Blocks Tab ---------------------------- */
@@ -3496,6 +4146,10 @@ void online_ui_draw(const online_ui_t *ui, online_canvas_t *c)
         draw_waiting_room(ui, c);
     } else if (ui->screen == ONLINE_SCR_TAG_SETUP || ui->tab == ONLINE_TAB_PROFILE) {
         draw_tag_setup_screen(ui, c);
+    } else if (ui->tab == ONLINE_TAB_CHAT) {
+        draw_chat_common(ui, c, c->rot90);
+    } else if (ui->tab == ONLINE_TAB_ONLINE) {
+        draw_online_common(ui, c, c->rot90);
     } else if (ui->tab == ONLINE_TAB_FRIENDS) {
         draw_friends_screen(ui, c);
     } else {
@@ -3507,6 +4161,8 @@ void online_ui_draw(const online_ui_t *ui, online_canvas_t *c)
     else if (ui->popup == ONLINE_POPUP_ADD_FRIEND) draw_add_friend_popup(ui, c);
     else if (ui->popup == ONLINE_POPUP_PATCH_PICKER) draw_patch_picker_popup(ui, c);
     else if (ui->popup == ONLINE_POPUP_HOST_PATCH) draw_host_patch_popup(ui, c);
+    else if (ui->popup == ONLINE_POPUP_QUICKCHAT) draw_quickchat_popup(ui, c);
+    else if (ui->popup == ONLINE_POPUP_OSK) draw_osk_popup(ui, c);
 }
 
 void online_ui_draw_host_popup_only(const online_ui_t *ui, online_canvas_t *c)
@@ -3585,6 +4241,12 @@ void online_ui_init(online_ui_t *ui, bool sd_ok, const char *pad_label)
 
     online_client_init(&ui->client, ui->profile.server_url);
     online_ui_begin_tag_edit(ui);
+
+    online_lounge_ring_init(&ui->lobby_chat, "lobby");
+    online_lounge_ring_init(&ui->room_chat, "room");
+    snprintf(ui->lounge_announcement, sizeof ui->lounge_announcement,
+             "SCANLINE LOUNGE LIVE * PRESS L/R FOR CHAT");
+    ui->kb_connected = usbkey_connected();
 
     /* Initialize pause preview defaults */
     strcpy(ui->pause.title, "CONTRA");
@@ -3764,7 +4426,469 @@ bool online_ui_connect_and_refresh(online_ui_t *ui)
     online_ui_begin_tag_edit(ui);
     online_ui_refresh_rooms(ui);
     online_ui_refresh_friends(ui);
+    online_ui_poll_lounge(ui);
     return true;
+}
+
+/* --------------------- Scanline Lounge v1 Networking & Actions ------------- */
+
+static void lounge_push_local_sys(online_ui_t *ui, const char *text)
+{
+    if (!ui || !text || !*text) return;
+    lounge_msg_t m;
+    memset(&m, 0, sizeof m);
+    m.id = 0;
+    m.kind = LOUNGE_MSG_SYS;
+    strcpy(m.nick, "sys");
+    snprintf(m.text, sizeof m.text, "%s", text);
+    online_lounge_ring_append(active_chat_ring_mut(ui), &m);
+}
+
+static const char *lounge_local_status(const online_ui_t *ui)
+{
+    if (ui->launch_ready) return "in_match";
+    if (ui->in_room) return "hosting";
+    return "lobby";
+}
+
+static const char *lounge_local_client_id(const online_ui_t *ui)
+{
+    if (ui->profile.player_id[0]) return ui->profile.player_id;
+    if (ui->identity.pub_hex[0]) return ui->identity.pub_hex;
+    return "wii-guest";
+}
+
+void online_ui_poll_lounge(online_ui_t *ui)
+{
+    if (!ui || !ui->connected) return;
+    bool on_room = (ui->chat_on_room && ui->in_room && ui->active_room.id[0]);
+    char ch_buf[40];
+    if (on_room) snprintf(ch_buf, sizeof ch_buf, "room:%s", ui->active_room.id);
+    else strcpy(ch_buf, "lobby");
+
+    lounge_ring_t *ring = on_room ? &ui->room_chat : &ui->lobby_chat;
+    if (strcmp(ring->channel, ch_buf) != 0) {
+        online_lounge_ring_init(ring, ch_buf);
+    }
+
+    lounge_poll_req_t req;
+    memset(&req, 0, sizeof req);
+    req.channel = ch_buf;
+    req.since = ring->next_id;
+    req.nick = ui->profile.tag[0] ? ui->profile.tag : "PLAYER";
+    req.status = lounge_local_status(ui);
+    req.game = ui->in_room ? ui->active_room.title : "";
+    req.room_id = ui->in_room ? ui->active_room.id : "";
+    req.region = online_region_code(ui->profile.region);
+    req.client_id = lounge_local_client_id(ui);
+
+    int saved_timeout = ui->client.timeout_ms;
+    ui->client.timeout_ms = 1800;
+    lounge_poll_resp_t *resp = calloc(1, sizeof *resp);
+    if (!resp) {
+        ui->client.timeout_ms = saved_timeout;
+        return;
+    }
+    bool ok = online_client_lounge_poll(&ui->client, &req, resp);
+    ui->client.timeout_ms = saved_timeout;
+
+    if (ok && resp->ok) {
+        if (resp->announcement[0]) {
+            snprintf(ui->lounge_announcement, sizeof ui->lounge_announcement, "%s", resp->announcement);
+        }
+        bool had_before = (ring->next_id > 0);
+        int added = online_lounge_ring_merge(ring, resp->messages, resp->message_count, resp->next_id);
+        if (had_before && added > 0 && ui->tab != ONLINE_TAB_CHAT) {
+            ui->chat_unread += added;
+            if (ui->chat_unread > 99) ui->chat_unread = 99;
+        }
+        int oc = resp->online_count;
+        if (oc > ONLINE_LOUNGE_MAX_ONLINE) oc = ONLINE_LOUNGE_MAX_ONLINE;
+        memcpy(ui->online_players, resp->online, (size_t)oc * sizeof(lounge_player_t));
+        ui->online_player_count = oc;
+        if (ui->online_sel >= ui->online_player_count)
+            ui->online_sel = ui->online_player_count > 0 ? ui->online_player_count - 1 : 0;
+        if (ui->online_top > ui->online_sel) ui->online_top = ui->online_sel;
+    }
+    free(resp);
+}
+
+void online_ui_lounge_heartbeat(online_ui_t *ui)
+{
+    if (!ui || !ui->connected) return;
+    int saved_timeout = ui->client.timeout_ms;
+    ui->client.timeout_ms = 1500;
+    int oc = 0;
+    online_client_lounge_heartbeat(&ui->client,
+                                   ui->profile.tag[0] ? ui->profile.tag : "PLAYER",
+                                   lounge_local_status(ui),
+                                   ui->in_room ? ui->active_room.title : "",
+                                   ui->in_room ? ui->active_room.id : "",
+                                   online_region_code(ui->profile.region),
+                                   lounge_local_client_id(ui),
+                                   &oc);
+    ui->client.timeout_ms = saved_timeout;
+}
+
+bool online_ui_is_typing(const online_ui_t *ui)
+{
+    return ui && (ui->chat_typing_cooldown > 0 || ui->popup == ONLINE_POPUP_OSK);
+}
+
+bool online_ui_send_chat_line(online_ui_t *ui, const char *raw_line, bool allow_network)
+{
+    if (!ui || !raw_line) return false;
+    lounge_parsed_cmd_t cmd;
+    if (!online_lounge_parse_command(raw_line, &cmd)) return false;
+
+    bool on_room = (ui->chat_on_room && ui->in_room && ui->active_room.id[0]);
+    char ch_buf[40];
+    if (on_room) snprintf(ch_buf, sizeof ch_buf, "room:%s", ui->active_room.id);
+    else strcpy(ch_buf, "lobby");
+    lounge_ring_t *ring = on_room ? &ui->room_chat : &ui->lobby_chat;
+
+    if (cmd.kind == LOUNGE_CMD_WHO) {
+        char line[ONLINE_LOUNGE_TEXT_MAX];
+        size_t pos = (size_t)snprintf(line, sizeof line, "ONLINE (%d): ", ui->online_player_count);
+        for (int i = 0; i < ui->online_player_count && pos + 8 < sizeof line; i++) {
+            pos += (size_t)snprintf(line + pos, sizeof line - pos, "%s%s",
+                                    i ? ", " : "", ui->online_players[i].nick);
+        }
+        lounge_push_local_sys(ui, line);
+        ui->chat_scroll = 0;
+        return true;
+    }
+
+    if (cmd.kind == LOUNGE_CMD_MUTE) {
+        if (!cmd.arg[0]) {
+            lounge_push_local_sys(ui, "USAGE: /MUTE <NICK>");
+            return false;
+        }
+        if (online_lounge_mute_add(&ui->mute_list, cmd.arg)) {
+            char msg[64];
+            snprintf(msg, sizeof msg, "MUTED %.24s LOCALLY", cmd.arg);
+            lounge_push_local_sys(ui, msg);
+            online_ui_set_toast(ui, msg, false, 150);
+            return true;
+        }
+        lounge_push_local_sys(ui, "MUTE LIST FULL (MAX 16)");
+        return false;
+    }
+
+    if (cmd.kind == LOUNGE_CMD_UNMUTE) {
+        if (!cmd.arg[0]) {
+            lounge_push_local_sys(ui, "USAGE: /UNMUTE <NICK>");
+            return false;
+        }
+        if (online_lounge_mute_remove(&ui->mute_list, cmd.arg)) {
+            char msg[64];
+            snprintf(msg, sizeof msg, "UNMUTED %.24s", cmd.arg);
+            lounge_push_local_sys(ui, msg);
+            online_ui_set_toast(ui, msg, false, 150);
+            return true;
+        }
+        lounge_push_local_sys(ui, "NICK NOT IN MUTE LIST");
+        return false;
+    }
+
+    if (cmd.kind == LOUNGE_CMD_ANNOUNCE) {
+        if (!cmd.arg[0]) {
+            lounge_push_local_sys(ui, "USAGE: /ANNOUNCE <TEXT>");
+            return false;
+        }
+        char key[128] = {0};
+        if (!online_lounge_load_admin_key(ONLINE_LOUNGE_ADMIN_KEY_FILE, key, sizeof key)) {
+            lounge_push_local_sys(ui, "ADMIN KEY MISSING (SD:/MENU240/LOUNGE-ADMIN.KEY)");
+            online_ui_set_toast(ui, "NO ADMIN KEY ON SD", true, 180);
+            return false;
+        }
+        if (allow_network && ui->connected) {
+            if (!online_client_lounge_admin_announce(&ui->client, key, cmd.arg, true)) {
+                memset(key, 0, sizeof key);
+                online_ui_set_toast(ui, ui->client.last_error_msg[0] ? ui->client.last_error_msg
+                                                                     : "ANNOUNCE REJECTED", true, 200);
+                return false;
+            }
+            memset(key, 0, sizeof key);
+            snprintf(ui->lounge_announcement, sizeof ui->lounge_announcement, "%s", cmd.arg);
+            online_ui_poll_lounge(ui);
+            online_ui_set_toast(ui, "ANNOUNCEMENT POSTED", false, 150);
+            return true;
+        }
+        memset(key, 0, sizeof key);
+        snprintf(ui->lounge_announcement, sizeof ui->lounge_announcement, "%s", cmd.arg);
+        lounge_msg_t nm;
+        memset(&nm, 0, sizeof nm);
+        nm.kind = LOUNGE_MSG_NEWS;
+        strcpy(nm.nick, "NEWS");
+        snprintf(nm.text, sizeof nm.text, "%s", cmd.arg);
+        online_lounge_ring_append(&ui->lobby_chat, &nm);
+        return true;
+    }
+
+    if (cmd.kind == LOUNGE_CMD_UNKNOWN) {
+        lounge_push_local_sys(ui, "COMMANDS: /NICK /ME /INVITE /WHO /MUTE /UNMUTE");
+        return false;
+    }
+
+    const char *wire_kind = "chat";
+    const char *wire_text = raw_line;
+    const char *wire_room = ui->in_room ? ui->active_room.id : "";
+
+    if (cmd.kind == LOUNGE_CMD_NICK) {
+        if (!cmd.arg[0]) {
+            lounge_push_local_sys(ui, "USAGE: /NICK <NAME>");
+            return false;
+        }
+        wire_kind = "nick";
+        wire_text = cmd.arg;
+    } else if (cmd.kind == LOUNGE_CMD_ME) {
+        if (!cmd.arg[0]) {
+            lounge_push_local_sys(ui, "USAGE: /ME <ACTION>");
+            return false;
+        }
+        wire_kind = "action";
+        wire_text = cmd.arg;
+    } else if (cmd.kind == LOUNGE_CMD_INVITE) {
+        if (!ui->in_room && !cmd.arg[0]) {
+            lounge_push_local_sys(ui, "HOST OR JOIN A ROOM BEFORE /INVITE");
+            online_ui_set_toast(ui, "NOT IN A ROOM", true, 150);
+            return false;
+        }
+        wire_kind = "invite";
+        wire_text = cmd.arg[0] ? cmd.arg : "Join my room!";
+    }
+
+    if (allow_network && ui->connected) {
+        lounge_msg_t sent;
+        uint32_t next_id = 0;
+        char renamed[20] = {0};
+        if (!online_client_lounge_chat(&ui->client, ch_buf,
+                                       ui->profile.tag[0] ? ui->profile.tag : "PLAYER",
+                                       wire_kind, wire_text, wire_room,
+                                       lounge_local_client_id(ui),
+                                       &sent, &next_id, renamed, sizeof renamed)) {
+            online_ui_set_toast(ui, ui->client.last_error_msg[0] ? ui->client.last_error_msg
+                                                                 : "CHAT SEND FAILED", true, 180);
+            return false;
+        }
+        if (cmd.kind == LOUNGE_CMD_NICK && renamed[0]) {
+            snprintf(ui->profile.tag, sizeof ui->profile.tag, "%.15s", renamed);
+            online_profile_rebuild_handle(&ui->profile);
+            if (ui->sd_ok) online_profile_save(&ui->profile, ONLINE_CFG_FILE);
+        }
+        if (sent.text[0]) {
+            online_lounge_ring_append(ring, &sent);
+        }
+        if (next_id > ring->next_id) ring->next_id = next_id;
+        ui->chat_scroll = 0;
+        return true;
+    }
+
+    /* Offline / demo local echo */
+    lounge_msg_t local;
+    memset(&local, 0, sizeof local);
+    snprintf(local.nick, sizeof local.nick, "%s", ui->profile.tag[0] ? ui->profile.tag : "JOEL");
+    if (cmd.kind == LOUNGE_CMD_NICK) {
+        char old[20];
+        snprintf(old, sizeof old, "%s", local.nick);
+        snprintf(ui->profile.tag, sizeof ui->profile.tag, "%.15s", cmd.arg);
+        online_profile_rebuild_handle(&ui->profile);
+        local.kind = LOUNGE_MSG_SYS;
+        strcpy(local.nick, "sys");
+        snprintf(local.text, sizeof local.text, "%s is now known as %s", old, ui->profile.tag);
+    } else if (cmd.kind == LOUNGE_CMD_ME) {
+        local.kind = LOUNGE_MSG_ACTION;
+        snprintf(local.text, sizeof local.text, "%s", cmd.arg);
+    } else if (cmd.kind == LOUNGE_CMD_INVITE) {
+        local.kind = LOUNGE_MSG_INVITE;
+        snprintf(local.room_id, sizeof local.room_id, "%s", ui->in_room ? ui->active_room.id : "room01");
+        snprintf(local.system, sizeof local.system, "%s", ui->in_room ? ui->active_room.system : "snes");
+        snprintf(local.title, sizeof local.title, "%s", ui->in_room ? ui->active_room.title : "MY ROOM");
+        snprintf(local.text, sizeof local.text, "INVITE %.32s: %.76s",
+                 local.title, cmd.arg[0] ? cmd.arg : "Join my room!");
+    } else {
+        local.kind = LOUNGE_MSG_CHAT;
+        snprintf(local.text, sizeof local.text, "%s", cmd.arg);
+    }
+    online_lounge_ring_append(ring, &local);
+    ui->chat_scroll = 0;
+    return true;
+}
+
+bool online_ui_autocomplete_chat(online_ui_t *ui)
+{
+    if (!ui) return false;
+    int len = (int)strlen(ui->chat_input);
+    int cur = ui->chat_cursor;
+    if (cur < 0) cur = 0;
+    if (cur > len) cur = len;
+
+    int start = cur;
+    while (start > 0 && ui->chat_input[start - 1] != ' ') start--;
+    int tok_len = cur - start;
+    if (tok_len <= 0) return false;
+
+    const char *tok = ui->chat_input + start;
+    char repl[40] = {0};
+
+    if (tok[0] == '/' && start == 0) {
+        static const char *const cmds[] = {
+            "/nick ", "/me ", "/invite", "/who", "/mute ", "/unmute ", "/announce "
+        };
+        for (size_t i = 0; i < sizeof cmds / sizeof cmds[0]; i++) {
+            if (!strncasecmp(cmds[i], tok, (size_t)tok_len)) {
+                snprintf(repl, sizeof repl, "%s", cmds[i]);
+                break;
+            }
+        }
+    } else if (tok[0] == '@') {
+        const char *np = tok + 1;
+        size_t nlen = (size_t)(tok_len - 1);
+        for (int i = 0; i < ui->online_player_count; i++) {
+            const char *cand = ui->online_players[i].nick;
+            if (!cand[0]) continue;
+            if (nlen == 0 || !strncasecmp(cand, np, nlen)) {
+                snprintf(repl, sizeof repl, "@%s ", cand);
+                break;
+            }
+        }
+    }
+    if (!repl[0]) return false;
+
+    int rlen = (int)strlen(repl);
+    int tail_len = len - cur;
+    if (start + rlen + tail_len >= (int)sizeof ui->chat_input) return false;
+    memmove(ui->chat_input + start + rlen, ui->chat_input + cur, (size_t)tail_len + 1);
+    memcpy(ui->chat_input + start, repl, (size_t)rlen);
+    ui->chat_cursor = start + rlen;
+    return true;
+}
+
+static void chat_input_insert_char(online_ui_t *ui, char ch)
+{
+    if (!ui || (unsigned char)ch < 0x20 || (unsigned char)ch > 0x7E) return;
+    int len = (int)strlen(ui->chat_input);
+    if (len >= 120 || len + 1 >= (int)sizeof ui->chat_input) return;
+    if (ui->chat_cursor < 0) ui->chat_cursor = 0;
+    if (ui->chat_cursor > len) ui->chat_cursor = len;
+    memmove(ui->chat_input + ui->chat_cursor + 1,
+            ui->chat_input + ui->chat_cursor,
+            (size_t)(len - ui->chat_cursor + 1));
+    ui->chat_input[ui->chat_cursor++] = ch;
+    ui->chat_typing_cooldown = 30;
+}
+
+static void chat_input_backspace(online_ui_t *ui)
+{
+    if (!ui) return;
+    int len = (int)strlen(ui->chat_input);
+    if (ui->chat_cursor > len) ui->chat_cursor = len;
+    if (ui->chat_cursor <= 0) return;
+    memmove(ui->chat_input + ui->chat_cursor - 1,
+            ui->chat_input + ui->chat_cursor,
+            (size_t)(len - ui->chat_cursor + 1));
+    ui->chat_cursor--;
+    ui->chat_typing_cooldown = 30;
+}
+
+static void chat_input_delete(online_ui_t *ui)
+{
+    if (!ui) return;
+    int len = (int)strlen(ui->chat_input);
+    if (ui->chat_cursor < 0 || ui->chat_cursor >= len) return;
+    memmove(ui->chat_input + ui->chat_cursor,
+            ui->chat_input + ui->chat_cursor + 1,
+            (size_t)(len - ui->chat_cursor));
+    ui->chat_typing_cooldown = 30;
+}
+
+static void chat_submit_current(online_ui_t *ui, bool allow_network)
+{
+    if (!ui || !ui->chat_input[0]) return;
+    char line[ONLINE_LOUNGE_TEXT_MAX];
+    snprintf(line, sizeof line, "%s", ui->chat_input);
+    if (online_ui_send_chat_line(ui, line, allow_network)) {
+        ui->chat_input[0] = 0;
+        ui->chat_cursor = 0;
+    }
+}
+
+void online_ui_handle_key(online_ui_t *ui, const usbkey_event_t *ev, bool allow_network)
+{
+    if (!ui || !ev || ev->kind == USBKEY_NONE) return;
+    ui->kb_connected = true;
+
+    /* Allow USB keyboard typing directly on CHAT tab or when OSK popup is open */
+    if (ui->tab != ONLINE_TAB_CHAT && ui->popup != ONLINE_POPUP_OSK) {
+        return;
+    }
+    if (ui->popup != ONLINE_POPUP_NONE && ui->popup != ONLINE_POPUP_OSK) {
+        return;
+    }
+
+    switch (ev->kind) {
+    case USBKEY_CHAR:
+        ui->chat_focus_history = false;
+        chat_input_insert_char(ui, ev->ch);
+        break;
+    case USBKEY_BACKSPACE:
+        ui->chat_focus_history = false;
+        chat_input_backspace(ui);
+        break;
+    case USBKEY_DELETE:
+        ui->chat_focus_history = false;
+        chat_input_delete(ui);
+        break;
+    case USBKEY_LEFT:
+        ui->chat_focus_history = false;
+        if (ui->chat_cursor > 0) ui->chat_cursor--;
+        ui->chat_typing_cooldown = 20;
+        break;
+    case USBKEY_RIGHT: {
+        int len = (int)strlen(ui->chat_input);
+        ui->chat_focus_history = false;
+        if (ui->chat_cursor < len) ui->chat_cursor++;
+        ui->chat_typing_cooldown = 20;
+        break;
+    }
+    case USBKEY_HOME:
+        ui->chat_focus_history = false;
+        ui->chat_cursor = 0;
+        break;
+    case USBKEY_END:
+        ui->chat_focus_history = false;
+        ui->chat_cursor = (int)strlen(ui->chat_input);
+        break;
+    case USBKEY_TAB:
+        ui->chat_focus_history = false;
+        online_ui_autocomplete_chat(ui);
+        ui->chat_typing_cooldown = 20;
+        break;
+    case USBKEY_ENTER:
+        ui->chat_focus_history = false;
+        chat_submit_current(ui, allow_network);
+        if (ui->popup == ONLINE_POPUP_OSK) ui->popup = ONLINE_POPUP_NONE;
+        break;
+    case USBKEY_ESC:
+        if (ui->popup == ONLINE_POPUP_OSK) {
+            ui->popup = ONLINE_POPUP_NONE;
+        } else if (ui->chat_focus_history) {
+            ui->chat_focus_history = false;
+        } else if (ui->chat_input[0]) {
+            ui->chat_input[0] = 0;
+            ui->chat_cursor = 0;
+        }
+        break;
+    case USBKEY_UP:
+    case USBKEY_DOWN:
+        if (ui->popup == ONLINE_POPUP_NONE) {
+            online_ui_handle_input(ui, ev->kind == USBKEY_UP ? OK_UP : OK_DOWN, allow_network);
+        }
+        break;
+    default:
+        break;
+    }
 }
 
 static bool prepare_launch_handoff(online_ui_t *ui)
@@ -4323,21 +5447,457 @@ static void handle_add_friend_popup(online_ui_t *ui, int keys, bool allow_networ
     }
 }
 
+static void attempt_join_room_summary(online_ui_t *ui, const online_room_summary_t *r, bool allow_network)
+{
+    if (!ui || !r) return;
+    if (r->players >= r->max_players && r->max_players > 0) {
+        online_ui_set_toast(ui, "ROOM IS FULL (2/2)", true, 150);
+        return;
+    }
+    enum core rcore = core_from_system_str(r->system);
+    const online_patch_index_t *pidx = patches_for_core(ui, rcore);
+    const online_rom_entry_t *m = online_rom_index_match_room(&ui->roms, rcore, r->title, r->rom_sha256, true);
+    if (!m) m = online_rom_index_find_sha(&ui->roms, r->rom_sha256);
+    const online_rom_entry_t *bm =
+        (r->is_modded && r->base_rom_sha256[0])
+            ? online_rom_index_match_room(&ui->roms, rcore, r->title, r->base_rom_sha256, true)
+            : NULL;
+    if (!bm && r->is_modded && r->base_rom_sha256[0])
+        bm = online_rom_index_find_sha(&ui->roms, r->base_rom_sha256);
+    const online_patch_entry_t *lp =
+        (r->is_modded && r->patch.present)
+            ? online_patch_index_find_sha(pidx, r->patch.sha256)
+            : NULL;
+
+    if (!m && !bm) {
+        online_ui_set_toast(ui,
+                            r->is_modded ? "NO MATCHING BASE ROM ON SD"
+                                         : (rcore == ARCADE_TATE ? "NO MATCHING TATE ZIP ON SD"
+                                            : (rcore == ARCADE ? "NO MATCHING ARCADE ZIP ON SD"
+                                            : (rcore == GENESIS ? "NO MATCHING GENESIS ROM ON SD"
+                                            : (rcore == SNES ? "NO MATCHING SNES ROM ON SD"
+                                                             : "NO MATCHING NES ROM ON SD")))),
+                            true, 180);
+        return;
+    }
+    if (!allow_network || !ui->authenticated) {
+        online_ui_set_toast(ui, "SERVER OFFLINE", true, 180);
+        return;
+    }
+
+    const char *send_rom_sha = m ? m->sha256 : NULL;
+    const char *send_base_sha = bm ? bm->sha256 : NULL;
+    char computed_patched_sha[65] = {0};
+
+    if (!m && bm && lp) {
+        if (online_patch_compute_hashes_for_core(rcore, bm->path, lp->path,
+                                                 NULL, NULL, computed_patched_sha, NULL) &&
+            !strcasecmp(computed_patched_sha, r->rom_sha256)) {
+            send_rom_sha = computed_patched_sha;
+        }
+    }
+
+    online_room_detail_t joined;
+    online_join_mismatch_t mm;
+    if (online_client_join_room_ex(&ui->client, r->id, false, send_rom_sha, send_base_sha, &joined, &mm)) {
+        ui->active_room = joined;
+        ui->in_room = true;
+        ui->tate_ui = room_detail_is_tate(&joined);
+        if (ui->tate_ui) ui->sys_filter = ONLINE_SYS_TATE;
+        snprintf(ui->active_rom_path, sizeof ui->active_rom_path, "%s",
+                 m ? m->path : (bm ? bm->path : ""));
+        ui->base_rom_verified = true;
+        ui->host_patch_save_to_sd = false;
+        if (send_rom_sha && !strcasecmp(send_rom_sha, joined.rom_sha256)) {
+            ui->rom_verified = true;
+            snprintf(ui->active_patch_path, sizeof ui->active_patch_path, "%s",
+                     (!m && lp) ? lp->path : "");
+            ui->active_patch_is_temp = false;
+            ui->popup = ONLINE_POPUP_NONE;
+        } else {
+            ui->rom_verified = false;
+            ui->active_patch_path[0] = 0;
+            ui->active_patch_is_temp = false;
+            ui->popup = ONLINE_POPUP_HOST_PATCH;
+        }
+        ui->screen = ONLINE_SCR_WAITING;
+    } else {
+        online_ui_set_toast(ui, ui->client.last_error_msg[0] ? ui->client.last_error_msg
+                                                             : "JOIN FAILED", true, 200);
+    }
+}
+
+static void jump_to_room_id(online_ui_t *ui, const char *room_id, const char *fallback_title,
+                            bool allow_network)
+{
+    if (!ui || !room_id || !*room_id) return;
+
+    int found = -1;
+    for (int i = 0; i < ui->room_count; i++) {
+        if (!strcmp(ui->rooms[i].id, room_id) || !strcasecmp(ui->rooms[i].code, room_id)) {
+            found = i;
+            break;
+        }
+    }
+    if (found < 0 && allow_network && ui->authenticated) {
+        online_ui_refresh_rooms(ui);
+        for (int i = 0; i < ui->room_count; i++) {
+            if (!strcmp(ui->rooms[i].id, room_id) || !strcasecmp(ui->rooms[i].code, room_id)) {
+                found = i;
+                break;
+            }
+        }
+    }
+
+    ui->screen = ONLINE_SCR_LOBBIES;
+    ui->tab = ONLINE_TAB_ROOMS;
+    ui->chat_focus_history = false;
+
+    if (found >= 0) {
+        const online_room_summary_t *r = &ui->rooms[found];
+        bool is_tate = room_is_tate(r);
+        ui->sys_filter = is_tate ? ONLINE_SYS_TATE : ONLINE_SYS_ALL;
+        ui->mod_filter = ONLINE_FILTER_ALL;
+        ui->tate_ui = online_ui_is_rot90(ui);
+
+        int vis_idx[ONLINE_MAX_ROOMS];
+        int vis_cnt = build_visible_rooms(ui, vis_idx);
+        for (int v = 0; v < vis_cnt; v++) {
+            if (vis_idx[v] == found) {
+                ui->room_sel = v;
+                int rows = ui->tate_ui ? 5 : 4;
+                ui->room_top = v >= rows ? (v - rows + 1) : 0;
+                break;
+            }
+        }
+
+        if (allow_network && ui->authenticated) {
+            attempt_join_room_summary(ui, r, true);
+        } else {
+            char msg[64];
+            snprintf(msg, sizeof msg, "JOIN ROOM: %.28s [%s]",
+                     r->title[0] ? r->title : (fallback_title ? fallback_title : "ROOM"),
+                     r->code[0] ? r->code : "LIVE");
+            online_ui_set_toast(ui, msg, false, 180);
+        }
+        return;
+    }
+
+    /* Private / unlisted room invite by room_id */
+    if (allow_network && ui->authenticated) {
+        int first_rom = find_first_oriented_rom(ui);
+        const char *probe_sha = (first_rom >= 0 && ui->roms.items[first_rom].sha256[0])
+            ? ui->roms.items[first_rom].sha256
+            : "0000000000000000000000000000000000000000000000000000000000000000";
+        online_room_detail_t rm;
+        online_join_mismatch_t mm;
+        if (online_client_join_room(&ui->client, room_id, false, probe_sha, &rm, &mm)) {
+            ui->active_room = rm;
+            ui->in_room = true;
+            ui->tate_ui = room_detail_is_tate(&rm);
+            if (ui->tate_ui) ui->sys_filter = ONLINE_SYS_TATE;
+            const online_rom_entry_t *m = online_rom_index_find_sha(&ui->roms, rm.rom_sha256);
+            snprintf(ui->active_rom_path, sizeof ui->active_rom_path, "%s", m ? m->path : "");
+            ui->base_rom_verified = (m != NULL);
+            ui->rom_verified = (m != NULL);
+            ui->screen = ONLINE_SCR_WAITING;
+            return;
+        }
+        if (mm.is_mismatch && mm.expected_rom_sha256[0]) {
+            const online_rom_entry_t *m = online_rom_index_find_sha(&ui->roms, mm.expected_rom_sha256);
+            if (m && online_client_join_room(&ui->client, room_id, false, m->sha256, &rm, &mm)) {
+                ui->active_room = rm;
+                ui->in_room = true;
+                ui->tate_ui = room_detail_is_tate(&rm);
+                if (ui->tate_ui) ui->sys_filter = ONLINE_SYS_TATE;
+                snprintf(ui->active_rom_path, sizeof ui->active_rom_path, "%s", m->path);
+                ui->base_rom_verified = true;
+                ui->rom_verified = true;
+                ui->screen = ONLINE_SCR_WAITING;
+                return;
+            }
+            char msg[64];
+            snprintf(msg, sizeof msg, "NO MATCHING ROM FOR %.24s",
+                     mm.title[0] ? mm.title : (fallback_title ? fallback_title : "ROOM"));
+            online_ui_set_toast(ui, msg, true, 200);
+            return;
+        }
+        online_ui_set_toast(ui, ui->client.last_error_msg[0] ? ui->client.last_error_msg
+                                                             : "ROOM CLOSED OR FULL", true, 180);
+        return;
+    }
+
+    char msg[64];
+    snprintf(msg, sizeof msg, "ROOM %.28s SELECTED", fallback_title ? fallback_title : room_id);
+    online_ui_set_toast(ui, msg, false, 180);
+}
+
+static void handle_quickchat_popup(online_ui_t *ui, int keys, bool allow_network)
+{
+    if (keys & OK_B) {
+        ui->popup = ONLINE_POPUP_NONE;
+        return;
+    }
+    int total = ui->in_room ? 9 : 8;
+    if (ui->tate_ui) {
+        if (keys & OK_UP) ui->quickchat_sel = (ui->quickchat_sel + total - 1) % total;
+        else if (keys & OK_DOWN) ui->quickchat_sel = (ui->quickchat_sel + 1) % total;
+    } else {
+        if (ui->in_room && ui->quickchat_sel == 0) {
+            if (keys & OK_DOWN) ui->quickchat_sel = 1;
+            else if (keys & OK_UP) ui->quickchat_sel = total - 1;
+        } else {
+            int base = ui->in_room ? 1 : 0;
+            int idx = ui->quickchat_sel - base;
+            int row = idx >> 1, col = idx & 1;
+            if (keys & (OK_LEFT | OK_RIGHT)) col ^= 1;
+            else if (keys & OK_UP) {
+                if (row == 0 && ui->in_room) { ui->quickchat_sel = 0; row = -1; }
+                else row = (row + 3) % 4;
+            } else if (keys & OK_DOWN) {
+                if (row == 3 && ui->in_room) { ui->quickchat_sel = 0; row = -1; }
+                else row = (row + 1) % 4;
+            }
+            if (row >= 0) ui->quickchat_sel = base + row * 2 + col;
+        }
+    }
+    if (keys & OK_A) {
+        if (ui->in_room && ui->quickchat_sel == 0) {
+            online_ui_send_chat_line(ui, "/invite", allow_network);
+        } else {
+            int idx = ui->quickchat_sel - (ui->in_room ? 1 : 0);
+            if (idx >= 0 && idx < 8)
+                online_ui_send_chat_line(ui, QUICKCHAT_ITEMS[idx], allow_network);
+        }
+        ui->popup = ONLINE_POPUP_NONE;
+    }
+}
+
+static void handle_osk_popup(online_ui_t *ui, int keys, bool allow_network)
+{
+    if (keys & OK_B) {
+        ui->popup = ONLINE_POPUP_NONE;
+        return;
+    }
+    if (keys & OK_MINUS) {
+        chat_input_backspace(ui);
+        return;
+    }
+    if (keys & OK_ONE) {
+        ui->osk_shift = !ui->osk_shift;
+        return;
+    }
+    if (keys & OK_PLUS) {
+        chat_submit_current(ui, allow_network);
+        ui->popup = ONLINE_POPUP_NONE;
+        return;
+    }
+    if (keys & OK_UP) ui->osk_r = (ui->osk_r + 4) % 5;
+    if (keys & OK_DOWN) ui->osk_r = (ui->osk_r + 1) % 5;
+    if (keys & OK_LEFT) {
+        if (ui->osk_r == 4) {
+            if (ui->osk_c < 2) ui->osk_c = 8;
+            else if (ui->osk_c < 6) ui->osk_c = 0;
+            else if (ui->osk_c < 8) ui->osk_c = 2;
+            else ui->osk_c = 6;
+        } else {
+            ui->osk_c = (ui->osk_c + 9) % 10;
+        }
+    }
+    if (keys & OK_RIGHT) {
+        if (ui->osk_r == 4) {
+            if (ui->osk_c < 2) ui->osk_c = 2;
+            else if (ui->osk_c < 6) ui->osk_c = 6;
+            else if (ui->osk_c < 8) ui->osk_c = 8;
+            else ui->osk_c = 0;
+        } else {
+            ui->osk_c = (ui->osk_c + 1) % 10;
+        }
+    }
+    if (keys & OK_A) {
+        if (ui->osk_r < 4) {
+            const char *k = ui->osk_shift ? OSK_UPPER[ui->osk_r][ui->osk_c]
+                                          : OSK_LOWER[ui->osk_r][ui->osk_c];
+            chat_input_insert_char(ui, k[0]);
+        } else {
+            if (ui->osk_c < 2) {
+                ui->osk_shift = !ui->osk_shift;
+            } else if (ui->osk_c < 6) {
+                chat_input_insert_char(ui, ' ');
+            } else if (ui->osk_c < 8) {
+                chat_input_backspace(ui);
+            } else {
+                chat_submit_current(ui, allow_network);
+                ui->popup = ONLINE_POPUP_NONE;
+            }
+        }
+    }
+}
+
+static void handle_chat_tab(online_ui_t *ui, int keys, bool allow_network)
+{
+    const lounge_ring_t *ring = active_chat_ring(ui);
+    int vis_idx[ONLINE_LOUNGE_MAX_MSGS];
+    int vis_cnt = collect_visible_lounge_msgs(ui, ring, vis_idx);
+    int max_lines = ui->tate_ui ? 18 : 12;
+
+    if (keys & OK_B) {
+        if (ui->chat_focus_history) {
+            ui->chat_focus_history = false;
+            ui->chat_scroll = 0;
+        } else if (ui->in_room) {
+            ui->screen = ONLINE_SCR_WAITING;
+        } else {
+            ui->exit_requested = true;
+        }
+        return;
+    }
+
+    /* Quick-Chat Wheel modal (X / 1) */
+    if (keys & OK_ONE) {
+        ui->quickchat_sel = 0;
+        ui->popup = ONLINE_POPUP_QUICKCHAT;
+        return;
+    }
+
+    /* Channel toggle (#lobby <-> #room) on 2 */
+    if (keys & OK_TWO) {
+        if (ui->in_room) {
+            ui->chat_on_room = !ui->chat_on_room;
+            ui->chat_focus_history = false;
+            ui->chat_scroll = 0;
+            if (allow_network && ui->connected) online_ui_poll_lounge(ui);
+        } else {
+            online_ui_set_toast(ui, "JOIN/HOST ROOM FOR #ROOM CHAT", false, 150);
+        }
+        return;
+    }
+
+    if (keys & OK_UP) {
+        if (vis_cnt > 0) {
+            if (!ui->chat_focus_history) {
+                ui->chat_focus_history = true;
+                ui->chat_sel = vis_cnt - 1;
+                ui->chat_scroll = 0;
+            } else if (ui->chat_sel > 0) {
+                ui->chat_sel--;
+            }
+            int end_idx = vis_cnt - ui->chat_scroll;
+            int start_idx = end_idx > max_lines ? (end_idx - max_lines) : 0;
+            if (ui->chat_sel < start_idx) {
+                ui->chat_scroll = vis_cnt - (ui->chat_sel + max_lines);
+                if (ui->chat_scroll < 0) ui->chat_scroll = 0;
+            }
+        }
+        return;
+    }
+
+    if (keys & OK_DOWN) {
+        if (ui->chat_focus_history) {
+            if (ui->chat_sel + 1 < vis_cnt) {
+                ui->chat_sel++;
+                int end_idx = vis_cnt - ui->chat_scroll;
+                if (ui->chat_sel >= end_idx) {
+                    ui->chat_scroll = vis_cnt - (ui->chat_sel + 1);
+                    if (ui->chat_scroll < 0) ui->chat_scroll = 0;
+                }
+            } else {
+                ui->chat_focus_history = false;
+                ui->chat_scroll = 0;
+            }
+        }
+        return;
+    }
+
+    if (keys & OK_PLUS) {
+        if (ui->chat_input[0]) {
+            chat_submit_current(ui, allow_network);
+        } else {
+            ui->osk_r = 1; ui->osk_c = 0;
+            ui->popup = ONLINE_POPUP_OSK;
+        }
+        return;
+    }
+
+    if (keys & OK_A) {
+        if (ui->chat_focus_history && vis_cnt > 0) {
+            int sel = ui->chat_sel;
+            if (sel < 0) sel = 0;
+            if (sel >= vis_cnt) sel = vis_cnt - 1;
+            const lounge_msg_t *m = &ring->msgs[vis_idx[sel]];
+            if ((m->kind == LOUNGE_MSG_ROOM || m->kind == LOUNGE_MSG_INVITE) && m->room_id[0]) {
+                jump_to_room_id(ui, m->room_id, m->title[0] ? m->title : m->text, allow_network);
+                return;
+            }
+            /* Pressing A on a non-room history line returns to input bar */
+            ui->chat_focus_history = false;
+            return;
+        }
+        /* Open 240p On-Screen Keyboard on input bar */
+        ui->osk_r = 1;
+        ui->osk_c = 0;
+        ui->popup = ONLINE_POPUP_OSK;
+    }
+}
+
+static void handle_online_tab(online_ui_t *ui, int keys, bool allow_network)
+{
+    if (keys & OK_B) {
+        ui->exit_requested = true;
+        return;
+    }
+    if (keys & OK_ONE) {
+        ui->tab = ONLINE_TAB_FRIENDS;
+        ui->social_sel = ui->social_top = 0;
+        return;
+    }
+    if (keys & OK_MINUS) {
+        online_ui_begin_tag_edit(ui);
+        ui->tab = ONLINE_TAB_PROFILE;
+        ui->screen = ONLINE_SCR_TAG_SETUP;
+        return;
+    }
+    int total = ui->online_player_count;
+    if ((keys & OK_UP) && total > 0) {
+        ui->online_sel = (ui->online_sel + total - 1) % total;
+    } else if ((keys & OK_DOWN) && total > 0) {
+        ui->online_sel = (ui->online_sel + 1) % total;
+    } else if ((keys & OK_A) && total > 0) {
+        const lounge_player_t *pl = &ui->online_players[ui->online_sel];
+        if (!strcasecmp(pl->status, "hosting") && pl->room_id[0]) {
+            jump_to_room_id(ui, pl->room_id, pl->game, allow_network);
+        } else if (pl->nick[0]) {
+            ui->tab = ONLINE_TAB_CHAT;
+            ui->chat_on_room = false;
+            ui->chat_focus_history = false;
+            ui->chat_unread = 0;
+            snprintf(ui->chat_input, sizeof ui->chat_input, "@%s ", pl->nick);
+            ui->chat_cursor = (int)strlen(ui->chat_input);
+            char msg[64];
+            snprintf(msg, sizeof msg, "PINGING @%.20s IN #LOBBY", pl->nick);
+            online_ui_set_toast(ui, msg, false, 150);
+        }
+    }
+    if (ui->online_sel < ui->online_top) ui->online_top = ui->online_sel;
+    int vis = ui->tate_ui ? 5 : 4;
+    if (ui->online_sel >= ui->online_top + vis) ui->online_top = ui->online_sel - (vis - 1);
+}
+
 static void handle_tag_setup_input(online_ui_t *ui, int keys, bool allow_network)
 {
     if (keys & OK_B) {
         ui->screen = ONLINE_SCR_LOBBIES;
-        ui->tab = ONLINE_TAB_LOBBIES;
+        ui->tab = ONLINE_TAB_ROOMS;
         return;
     }
     if (keys & OK_TABL) {
         ui->screen = ONLINE_SCR_LOBBIES;
-        ui->tab = ONLINE_TAB_FRIENDS;
+        ui->tab = ONLINE_TAB_ONLINE;
         return;
     }
     if (keys & OK_TABR) {
         ui->screen = ONLINE_SCR_LOBBIES;
-        ui->tab = ONLINE_TAB_LOBBIES;
+        ui->tab = ONLINE_TAB_ROOMS;
         return;
     }
     if (keys & OK_MINUS) {
@@ -4426,6 +5986,16 @@ static void handle_waiting_input(online_ui_t *ui, int keys, bool allow_network)
         }
         return;
     }
+    if (keys & OK_ONE) {
+        /* Jump directly into #room chat while in waiting room */
+        ui->screen = ONLINE_SCR_LOBBIES;
+        ui->tab = ONLINE_TAB_CHAT;
+        ui->chat_on_room = true;
+        ui->chat_focus_history = false;
+        ui->chat_unread = 0;
+        if (allow_network && ui->connected) online_ui_poll_lounge(ui);
+        return;
+    }
     if (keys & OK_TWO) {
         if (!allow_network || !ui->authenticated) return;
         online_room_detail_t updated;
@@ -4440,12 +6010,16 @@ void online_ui_handle_input(online_ui_t *ui, int keys, bool allow_network)
 {
     ui->frame++;
     if (ui->toast_timer > 0) ui->toast_timer--;
+    if (ui->chat_typing_cooldown > 0) ui->chat_typing_cooldown--;
+    ui->kb_connected = usbkey_connected();
 
     if (ui->popup == ONLINE_POPUP_CODE) { handle_code_popup(ui, keys, allow_network); return; }
     if (ui->popup == ONLINE_POPUP_HOST) { handle_host_popup(ui, keys, allow_network); return; }
     if (ui->popup == ONLINE_POPUP_ADD_FRIEND) { handle_add_friend_popup(ui, keys, allow_network); return; }
     if (ui->popup == ONLINE_POPUP_PATCH_PICKER) { handle_patch_picker_popup(ui, keys); return; }
     if (ui->popup == ONLINE_POPUP_HOST_PATCH) { handle_host_patch_popup(ui, keys, allow_network); return; }
+    if (ui->popup == ONLINE_POPUP_QUICKCHAT) { handle_quickchat_popup(ui, keys, allow_network); return; }
+    if (ui->popup == ONLINE_POPUP_OSK) { handle_osk_popup(ui, keys, allow_network); return; }
 
     if (ui->screen == ONLINE_SCR_PAUSE) {
         if (keys & OK_B) { ui->screen = ONLINE_SCR_LOBBIES; return; }
@@ -4464,25 +6038,49 @@ void online_ui_handle_input(online_ui_t *ui, int keys, bool allow_network)
         return;
     }
 
-    /* Tab switching with L/R */
+    /* 3-tab Scanline Lounge switching with L/R: ROOMS (0) <-> CHAT (1) <-> ONLINE (2) */
     if (keys & OK_TABR) {
-        ui->tab = (online_tab_t)((ui->tab + 1) % 3);
-        if (ui->tab == ONLINE_TAB_PROFILE) {
-            online_ui_begin_tag_edit(ui);
-            ui->screen = ONLINE_SCR_TAG_SETUP;
+        int cur = (ui->tab == ONLINE_TAB_FRIENDS) ? ONLINE_TAB_ONLINE : (int)ui->tab;
+        ui->tab = (online_tab_t)((cur + 1) % 3);
+        if (ui->tab == ONLINE_TAB_CHAT) {
+            ui->chat_unread = 0;
+            ui->chat_focus_history = false;
+            if (ui->in_room) ui->chat_on_room = true;
+            if (allow_network && ui->connected) online_ui_poll_lounge(ui);
+        } else if (ui->tab == ONLINE_TAB_ONLINE) {
+            if (allow_network && ui->connected) online_ui_poll_lounge(ui);
         }
         return;
     }
     if (keys & OK_TABL) {
-        ui->tab = (online_tab_t)((ui->tab + 2) % 3);
-        if (ui->tab == ONLINE_TAB_PROFILE) {
-            online_ui_begin_tag_edit(ui);
-            ui->screen = ONLINE_SCR_TAG_SETUP;
+        int cur = (ui->tab == ONLINE_TAB_FRIENDS) ? ONLINE_TAB_ONLINE : (int)ui->tab;
+        ui->tab = (online_tab_t)((cur + 2) % 3);
+        if (ui->tab == ONLINE_TAB_CHAT) {
+            ui->chat_unread = 0;
+            ui->chat_focus_history = false;
+            if (ui->in_room) ui->chat_on_room = true;
+            if (allow_network && ui->connected) online_ui_poll_lounge(ui);
+        } else if (ui->tab == ONLINE_TAB_ONLINE) {
+            if (allow_network && ui->connected) online_ui_poll_lounge(ui);
         }
         return;
     }
 
+    if (ui->tab == ONLINE_TAB_CHAT) {
+        handle_chat_tab(ui, keys, allow_network);
+        return;
+    }
+
+    if (ui->tab == ONLINE_TAB_ONLINE) {
+        handle_online_tab(ui, keys, allow_network);
+        return;
+    }
+
     if (keys & OK_B) {
+        if (ui->tab == ONLINE_TAB_FRIENDS) {
+            ui->tab = ONLINE_TAB_ONLINE;
+            return;
+        }
         ui->exit_requested = true;
         return;
     }
@@ -4580,84 +6178,7 @@ void online_ui_handle_input(online_ui_t *ui, int keys, bool allow_network)
         ui->popup = ONLINE_POPUP_CODE;
     } else if ((keys & OK_A) && vis_count > 0) {
         int sel = ui->room_sel < vis_count ? ui->room_sel : 0;
-        const online_room_summary_t *r = &ui->rooms[vis_idx[sel]];
-        if (r->players >= r->max_players && r->max_players > 0) {
-            online_ui_set_toast(ui, "ROOM IS FULL (2/2)", true, 150);
-            return;
-        }
-        enum core rcore = core_from_system_str(r->system);
-        const online_patch_index_t *pidx = patches_for_core(ui, rcore);
-        const online_rom_entry_t *m = online_rom_index_match_room(&ui->roms, rcore, r->title, r->rom_sha256, true);
-        if (!m) m = online_rom_index_find_sha(&ui->roms, r->rom_sha256);
-        const online_rom_entry_t *bm =
-            (r->is_modded && r->base_rom_sha256[0])
-                ? online_rom_index_match_room(&ui->roms, rcore, r->title, r->base_rom_sha256, true)
-                : NULL;
-        if (!bm && r->is_modded && r->base_rom_sha256[0])
-            bm = online_rom_index_find_sha(&ui->roms, r->base_rom_sha256);
-        const online_patch_entry_t *lp =
-            (r->is_modded && r->patch.present)
-                ? online_patch_index_find_sha(pidx, r->patch.sha256)
-                : NULL;
-
-        if (!m && !bm) {
-            online_ui_set_toast(ui,
-                                r->is_modded ? "NO MATCHING BASE ROM ON SD"
-                                             : (rcore == ARCADE_TATE ? "NO MATCHING TATE ZIP ON SD"
-                                                : (rcore == ARCADE ? "NO MATCHING ARCADE ZIP ON SD"
-                                                : (rcore == GENESIS ? "NO MATCHING GENESIS ROM ON SD"
-                                                : (rcore == SNES ? "NO MATCHING SNES ROM ON SD"
-                                                                 : "NO MATCHING NES ROM ON SD")))),
-                                true, 180);
-            return;
-        }
-        if (!allow_network || !ui->authenticated) {
-            online_ui_set_toast(ui, "SERVER OFFLINE", true, 180);
-            return;
-        }
-
-        const char *send_rom_sha = m ? m->sha256 : NULL;
-        const char *send_base_sha = bm ? bm->sha256 : NULL;
-        char computed_patched_sha[65] = {0};
-
-        if (!m && bm && lp) {
-            /* Guest already has matching base ROM + matching local patch in sd:/patches/<sys>/ */
-            if (online_patch_compute_hashes_for_core(rcore, bm->path, lp->path,
-                                                     NULL, NULL, computed_patched_sha, NULL) &&
-                !strcasecmp(computed_patched_sha, r->rom_sha256)) {
-                send_rom_sha = computed_patched_sha;
-            }
-        }
-
-        online_room_detail_t joined;
-        online_join_mismatch_t mm;
-        if (online_client_join_room_ex(&ui->client, r->id, false, send_rom_sha, send_base_sha, &joined, &mm)) {
-            ui->active_room = joined;
-            ui->in_room = true;
-            ui->tate_ui = room_detail_is_tate(&joined);
-            if (ui->tate_ui) ui->sys_filter = ONLINE_SYS_TATE;
-            snprintf(ui->active_rom_path, sizeof ui->active_rom_path, "%s",
-                     m ? m->path : (bm ? bm->path : ""));
-            ui->base_rom_verified = true;
-            ui->host_patch_save_to_sd = false;
-            if (send_rom_sha && !strcasecmp(send_rom_sha, joined.rom_sha256)) {
-                ui->rom_verified = true;
-                snprintf(ui->active_patch_path, sizeof ui->active_patch_path, "%s",
-                         (!m && lp) ? lp->path : "");
-                ui->active_patch_is_temp = false;
-                ui->popup = ONLINE_POPUP_NONE;
-            } else {
-                /* Joined modded room with clean base ROM -> prompt opt-in Download Patch from Host! */
-                ui->rom_verified = false;
-                ui->active_patch_path[0] = 0;
-                ui->active_patch_is_temp = false;
-                ui->popup = ONLINE_POPUP_HOST_PATCH;
-            }
-            ui->screen = ONLINE_SCR_WAITING;
-        } else {
-            online_ui_set_toast(ui, ui->client.last_error_msg[0] ? ui->client.last_error_msg
-                                                                 : "JOIN FAILED", true, 200);
-        }
+        attempt_join_room_summary(ui, &ui->rooms[vis_idx[sel]], allow_network);
     }
     if (ui->room_sel < ui->room_top) ui->room_top = ui->room_sel;
     if (ui->room_sel >= ui->room_top + vis_rows) ui->room_top = ui->room_sel - (vis_rows - 1);
@@ -5397,6 +6918,118 @@ void online_ui_load_demo_horiz_dynamic_state(online_ui_t *ui)
     ui->screen = ONLINE_SCR_LOBBIES;
     ui->tab = ONLINE_TAB_LOBBIES;
     ui->popup = ONLINE_POPUP_NONE;
+}
+
+void online_ui_load_demo_lounge_state(online_ui_t *ui, const char *which)
+{
+    bool is_tate = (which && !strncmp(which, "tate-", 5));
+    load_unified_demo_lobby_rooms(ui);
+    online_ui_set_tate_mode(ui, is_tate);
+    ui->entered_from_tate = is_tate;
+
+    snprintf(ui->lounge_announcement, sizeof ui->lounge_announcement,
+             "SCANLINE LOUNGE V1 LIVE * PRESS L/R FOR CHAT");
+
+    online_lounge_ring_init(&ui->lobby_chat, "lobby");
+    online_lounge_ring_init(&ui->room_chat, "room:sn01");
+
+    static const struct {
+        uint32_t id;
+        lounge_msg_kind_t kind;
+        const char *nick;
+        const char *text;
+        const char *room_id;
+        const char *sys;
+        const char *title;
+    } demo_msgs[] = {
+        { 1, LOUNGE_MSG_NEWS,   "NEWS",    "SCANLINE LOUNGE V1 LIVE * PRESS L/R FOR CHAT", "", "", "" },
+        { 2, LOUNGE_MSG_SYS,    "sys",     "Welcome to #lobby (240p CRT IRC Lounge)", "", "", "" },
+        { 3, LOUNGE_MSG_CHAT,   "CRT_KID", "Anyone down for SNES or CPS2?", "", "", "" },
+        { 4, LOUNGE_MSG_ROOM,   "CRT_KID", "OPENED SNES: SUPER MARIO WORLD [S7M4]", "sn01", "snes", "SUPER MARIO WORLD" },
+        { 5, LOUNGE_MSG_ROOM,   "SHMUP97", "OPENED TATE: DODONPACHI [T9D4]", "ta01", "tate", "DODONPACHI" },
+        { 6, LOUNGE_MSG_ACTION, "JOEL",    "plugs in USB keyboard on Port 1", "", "", "" },
+        { 7, LOUNGE_MSG_CHAT,   "JOEL",    "GGs! Jumping in right now!", "", "", "" },
+        { 8, LOUNGE_MSG_INVITE, "CAB240",  "MARVEL VS CAPCOM [C2V8] - come fight!", "ar01", "arcade", "MARVEL VS CAPCOM" },
+    };
+    for (size_t i = 0; i < sizeof demo_msgs / sizeof demo_msgs[0]; i++) {
+        lounge_msg_t m;
+        memset(&m, 0, sizeof m);
+        m.id = demo_msgs[i].id;
+        m.kind = demo_msgs[i].kind;
+        snprintf(m.nick, sizeof m.nick, "%s", demo_msgs[i].nick);
+        snprintf(m.text, sizeof m.text, "%s", demo_msgs[i].text);
+        snprintf(m.room_id, sizeof m.room_id, "%s", demo_msgs[i].room_id);
+        snprintf(m.system, sizeof m.system, "%s", demo_msgs[i].sys);
+        snprintf(m.title, sizeof m.title, "%s", demo_msgs[i].title);
+        online_lounge_ring_append(&ui->lobby_chat, &m);
+    }
+
+    ui->online_player_count = 4;
+    memset(ui->online_players, 0, sizeof ui->online_players);
+    strcpy(ui->online_players[0].nick, "JOEL");
+    strcpy(ui->online_players[0].status, "lobby");
+    strcpy(ui->online_players[0].region, "US-E");
+
+    strcpy(ui->online_players[1].nick, "CRT_KID");
+    strcpy(ui->online_players[1].status, "hosting");
+    strcpy(ui->online_players[1].game, "SUPER MARIO WORLD");
+    strcpy(ui->online_players[1].room_id, "sn01");
+    strcpy(ui->online_players[1].region, "US-E");
+
+    strcpy(ui->online_players[2].nick, "SHMUP97");
+    strcpy(ui->online_players[2].status, "hosting");
+    strcpy(ui->online_players[2].game, "DODONPACHI");
+    strcpy(ui->online_players[2].room_id, "ta01");
+    strcpy(ui->online_players[2].region, "US-W");
+
+    strcpy(ui->online_players[3].nick, "PVM_DAN");
+    strcpy(ui->online_players[3].status, "in_match");
+    strcpy(ui->online_players[3].game, "KETSUI");
+    strcpy(ui->online_players[3].region, "EU");
+
+    ui->online_sel = 1;
+    ui->online_top = 0;
+    ui->chat_unread = 3;
+    ui->chat_on_room = false;
+    ui->chat_focus_history = false;
+    ui->chat_scroll = 0;
+    ui->chat_input[0] = 0;
+    ui->chat_cursor = 0;
+    ui->kb_connected = true;
+    ui->screen = ONLINE_SCR_LOBBIES;
+    ui->tab = ONLINE_TAB_ROOMS;
+    ui->popup = ONLINE_POPUP_NONE;
+
+    if (!which) return;
+    const char *sub = is_tate ? (which + 5) : which;
+    if (!strcmp(sub, "lounge-chat")) {
+        ui->tab = ONLINE_TAB_CHAT;
+        ui->chat_unread = 0;
+        ui->chat_focus_history = true;
+        ui->chat_sel = is_tate ? 4 : 7; /* highlight [ROOM] / [INVITE] card */
+    } else if (!strcmp(sub, "lounge-quickchat")) {
+        ui->tab = ONLINE_TAB_CHAT;
+        ui->chat_unread = 0;
+        ui->in_room = true;
+        ui->popup = ONLINE_POPUP_QUICKCHAT;
+        ui->quickchat_sel = 0;
+    } else if (!strcmp(sub, "lounge-osk")) {
+        ui->tab = ONLINE_TAB_CHAT;
+        ui->chat_unread = 0;
+        strcpy(ui->chat_input, "GGs! Rematch?");
+        ui->chat_cursor = (int)strlen(ui->chat_input);
+        ui->popup = ONLINE_POPUP_OSK;
+        ui->osk_r = 1;
+        ui->osk_c = 4;
+    } else if (!strcmp(sub, "lounge-online")) {
+        ui->tab = ONLINE_TAB_ONLINE;
+    } else if (!strcmp(sub, "lounge-room-jump")) {
+        ui->tab = ONLINE_TAB_CHAT;
+        ui->chat_unread = 0;
+        ui->chat_focus_history = true;
+        ui->chat_sel = 3; /* [ROOM] SUPER MARIO WORLD [S7M4] */
+        online_ui_handle_input(ui, OK_A, false);
+    }
 }
 
 /* ---------------- Stage 6: Game Action Popup & Per-Game Mods Picker -------- */

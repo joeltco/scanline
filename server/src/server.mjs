@@ -4,6 +4,7 @@ import https from "node:https";
 import { loadConfig } from "./config.mjs";
 import { createHttpHandler } from "./http_api.mjs";
 import { LobbyManager } from "./lobby.mjs";
+import { LoungeManager } from "./lounge.mjs";
 import { Store } from "./store.mjs";
 import { UdpRelay } from "./udp_relay.mjs";
 
@@ -12,6 +13,7 @@ export function createScanlineServer(overrides = {}) {
   const store = new Store(config.dbPath);
 
   let lobby = null;
+  let lounge = null;
   const relay = new UdpRelay({
     config,
     store,
@@ -23,8 +25,19 @@ export function createScanlineServer(overrides = {}) {
     },
   });
 
-  lobby = new LobbyManager({ config, store, relay });
-  const httpHandler = createHttpHandler({ config, store, lobby, relay });
+  lobby = new LobbyManager({
+    config,
+    store,
+    relay,
+    onRoomCreated: (room, hostPlayer) => {
+      if (lounge) lounge.handleRoomCreated(room, hostPlayer);
+    },
+    onRoomClosed: (roomId) => {
+      if (lounge) lounge.handleRoomClosed(roomId);
+    },
+  });
+  lounge = new LoungeManager({ config, store, lobby });
+  const httpHandler = createHttpHandler({ config, store, lobby, relay, lounge });
 
   let httpServer = null;
   let cleanupTimer = null;
@@ -61,6 +74,7 @@ export function createScanlineServer(overrides = {}) {
       const now = Date.now();
       relay.pruneExpired(now);
       lobby.pruneExpired(now);
+      lounge.pruneExpired(now);
       store.pruneExpired(now);
       httpHandler.pruneRateLimiters(now);
     }, config.cleanupIntervalMs);
@@ -108,6 +122,7 @@ export function createScanlineServer(overrides = {}) {
     config,
     store,
     lobby,
+    lounge,
     relay,
     start,
     close,

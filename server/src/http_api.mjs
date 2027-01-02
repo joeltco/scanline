@@ -141,7 +141,7 @@ function sanitizeProfile(p) {
   };
 }
 
-export function createHttpHandler({ config, store, lobby, relay }) {
+export function createHttpHandler({ config, store, lobby, relay, lounge = null }) {
   const generalLimiter = new FixedWindowRateLimiter(
     config.httpRateLimitWindowMs,
     config.httpRateLimitMax
@@ -196,6 +196,41 @@ export function createHttpHandler({ config, store, lobby, relay }) {
     return true;
   }
 
+  function requireLoungeAdmin(req, res) {
+    const expected = config.loungeAdminToken || config.adminKey;
+    if (!expected) {
+      sendError(res, 403, "admin_disabled", "Lounge admin API is disabled (ADMIN_KEY not set)");
+      return false;
+    }
+    const authHeader = req.headers.authorization;
+    const xAdminKey = req.headers["x-admin-key"];
+    let provided = null;
+    if (typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
+      provided = authHeader.slice(7).trim();
+    } else if (typeof xAdminKey === "string" && xAdminKey.trim()) {
+      provided = xAdminKey.trim();
+    }
+    if (!provided) {
+      sendError(res, 401, "unauthorized", "Missing Bearer admin token");
+      return false;
+    }
+    if (!constantTimeEqualStr(provided, expected)) {
+      sendError(res, 403, "forbidden", "Invalid admin token");
+      return false;
+    }
+    return true;
+  }
+
+  function tryAuthenticateOptional(req, res, ip) {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) {
+      return { ok: true, player: null, token: null };
+    }
+    const auth = authenticate(req, res, ip);
+    if (!auth) return { ok: false, player: null, token: null };
+    return { ok: true, player: auth.player, token: auth.token };
+  }
+
   function resolveTargetPlayer(body) {
     if (typeof body.player_id === "string" && body.player_id.trim()) {
       return store.getPlayerById(body.player_id.trim());
@@ -213,7 +248,7 @@ export function createHttpHandler({ config, store, lobby, relay }) {
     const method = (req.method || "GET").toUpperCase();
 
     // Admin routes bypass general IP ban check only if admin key is valid; still check health first.
-    if (method === "GET" && pathname === "/v1/health") {
+    if (method === "GET" && (pathname === "/v1/health" || pathname === "/healthz")) {
       const lobbyStats = lobby.getStats();
       const relayStats = relay.getStats();
       return sendJson(res, 200, {
@@ -225,6 +260,29 @@ export function createHttpHandler({ config, store, lobby, relay }) {
         active_rooms: lobbyStats.total_rooms,
         active_sessions: relayStats.active_sessions,
       });
+    }
+
+    // Lounge admin endpoint (supports Authorization: Bearer <admin_token> or X-Admin-Key)
+    if (pathname === "/v1/admin/lounge") {
+      if (!lounge) return sendError(res, 404, "not_found", "Lounge not enabled");
+      if (!requireLoungeAdmin(req, res)) return;
+      try {
+        if (method === "GET") {
+          return sendJson(res, 200, lounge.getAdminOverview());
+        }
+        if (method === "POST") {
+          const body = await readJsonBody(req, config.maxHttpBodyBytes);
+          const result = lounge.handleAdminAction(body);
+          if (!result.ok) {
+            return sendError(res, result.status, result.error, result.message);
+          }
+          return sendJson(res, result.status || 200, result.data);
+        }
+        return sendError(res, 405, "method_not_allowed", "Use GET or POST on /v1/admin/lounge");
+      } catch (err) {
+        if (err && err.status) return sendError(res, err.status, err.error, err.message);
+        return sendError(res, 500, "internal_error", "Internal server error");
+      }
     }
 
     // Admin endpoints
@@ -353,6 +411,73 @@ export function createHttpHandler({ config, store, lobby, relay }) {
           created,
           profile: sanitizeProfile(player),
         });
+      }
+
+      // --- Scanline Lounge v1 routes (work with optional Bearer token or client_id + nick) ---
+      if (lounge && method === "GET" && pathname === "/v1/lounge") {
+        const optAuth = tryAuthenticateOptional(req, res, ip);
+        if (!optAuth.ok) return;
+        const result = lounge.getLoungeState({
+          channel: url.searchParams.get("channel") || "lobby",
+          since: url.searchParams.get("since") || "0",
+          player: optAuth.player,
+          clientId: url.searchParams.get("client_id") || "",
+          ip,
+          nick: url.searchParams.get("nick") || "",
+          status: url.searchParams.get("status") || "",
+          game: url.searchParams.get("game") || "",
+          roomId: url.searchParams.get("room_id") || "",
+          region: url.searchParams.get("region") || "",
+        });
+        if (!result.ok) {
+          return sendError(res, result.status, result.error, result.message);
+        }
+        return sendJson(res, 200, result.data);
+      }
+
+      if (lounge && method === "POST" && pathname === "/v1/lounge/heartbeat") {
+        const optAuth = tryAuthenticateOptional(req, res, ip);
+        if (!optAuth.ok) return;
+        const body = await readJsonBody(req, config.maxHttpBodyBytes);
+        const result = lounge.heartbeat({
+          player: optAuth.player,
+          clientId: body.client_id || "",
+          ip,
+          nick: body.nick || "",
+          status: body.status || "",
+          game: body.game || "",
+          roomId: body.room_id || "",
+          region: body.region || "",
+        });
+        if (!result.ok) {
+          if (result.retryAfterSec) res.setHeader("Retry-After", String(result.retryAfterSec));
+          return sendError(res, result.status, result.error, result.message);
+        }
+        return sendJson(res, 200, result.data);
+      }
+
+      if (lounge && method === "POST" && pathname === "/v1/chat") {
+        const optAuth = tryAuthenticateOptional(req, res, ip);
+        if (!optAuth.ok) return;
+        const body = await readJsonBody(req, config.maxHttpBodyBytes);
+        const result = lounge.postChat({
+          channel: body.channel || "lobby",
+          nick: body.nick || "",
+          kind: body.kind || "chat",
+          text: body.text || "",
+          room_id: body.room_id || "",
+          client_id: body.client_id || "",
+          status: body.status || "",
+          game: body.game || "",
+          region: body.region || "",
+          player: optAuth.player,
+          ip,
+        });
+        if (!result.ok) {
+          if (result.retryAfterSec) res.setHeader("Retry-After", String(result.retryAfterSec));
+          return sendError(res, result.status, result.error, result.message);
+        }
+        return sendJson(res, result.status || 200, result.data);
       }
 
       // --- Authenticated routes ---

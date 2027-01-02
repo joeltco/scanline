@@ -228,6 +228,114 @@ int main(void) {
 		CHECK("DS3 Triangle -> USBPAD_Y", usbpad_extra(), USBPAD_Y);
 		memset(pads, 0, sizeof pads);
 	}
+	/* USB HID Boot-Protocol Keyboard: decoding, Shift/CapsLock, 6KRO rollover, key-repeat & coexistence */
+	{
+		usbkey_state_t ks;
+		usbkey_state_init(&ks);
+		usbkey_event_t ev;
+
+		/* Printable ASCII: 'a', 'Z' (LShift), '!' (RShift+1), '/' and '?' */
+		u8 r1[8] = { 0x00, 0, 0x04, 0, 0, 0, 0, 0 }; /* 'a' */
+		usbkey_state_feed_report(&ks, r1, 8);
+		CHECK("KBD 'a' event queued", usbkey_state_pop(&ks, &ev), 1);
+		CHECK("KBD 'a' kind CHAR", ev.kind, USBKEY_CHAR);
+		CHECK("KBD 'a' char", ev.ch, 'a');
+
+		u8 r2[8] = { USBKEY_MOD_LSHIFT, 0, 0x1D, 0, 0, 0, 0, 0 }; /* 'Z' */
+		usbkey_state_feed_report(&ks, r2, 8);
+		CHECK("KBD 'Z' queued", usbkey_state_pop(&ks, &ev), 1);
+		CHECK("KBD 'Z' char", ev.ch, 'Z');
+
+		u8 r3[8] = { USBKEY_MOD_RSHIFT, 0, 0x1E, 0x38, 0, 0, 0, 0 }; /* '!' and '?' */
+		usbkey_state_feed_report(&ks, r3, 8);
+		CHECK("KBD RShift+1 -> '!'", usbkey_state_pop(&ks, &ev) && ev.ch == '!', 1);
+		CHECK("KBD RShift+/ -> '?'", usbkey_state_pop(&ks, &ev) && ev.ch == '?', 1);
+
+		/* CapsLock toggles letters only, NOT digits/punctuation */
+		u8 r_caps[8] = { 0, 0, 0x39, 0, 0, 0, 0, 0 };
+		usbkey_state_feed_report(&ks, r_caps, 8);
+		CHECK("KBD CapsLock on", ks.capslock, 1);
+		CHECK("KBD CapsLock emits no event", usbkey_state_pending(&ks), 0);
+
+		u8 r_ca[8] = { 0, 0, 0x04, 0x1E, 0, 0, 0, 0 }; /* 'A' and '1' */
+		usbkey_state_feed_report(&ks, r_ca, 8);
+		CHECK("KBD CapsLock 'a' -> 'A'", usbkey_state_pop(&ks, &ev) && ev.ch == 'A', 1);
+		CHECK("KBD CapsLock '1' stays '1'", usbkey_state_pop(&ks, &ev) && ev.ch == '1', 1);
+
+		/* Shift + CapsLock -> lowercase letter */
+		u8 r_sca[8] = { USBKEY_MOD_LSHIFT, 0, 0x05, 0, 0, 0, 0, 0 }; /* 'b' */
+		usbkey_state_feed_report(&ks, r_sca, 8);
+		CHECK("KBD Shift+CapsLock 'b' -> 'b'", usbkey_state_pop(&ks, &ev) && ev.ch == 'b', 1);
+
+		/* Turn CapsLock back off */
+		usbkey_state_feed_report(&ks, r_caps, 8);
+		CHECK("KBD CapsLock off", ks.capslock, 0);
+
+		/* 6-key rollover: hold 'h', add 'i', phantom ErrorRollOver (0x01) must be ignored */
+		u8 r_h[8] = { 0, 0, 0x0B, 0, 0, 0, 0, 0 };
+		u8 r_hi[8] = { 0, 0, 0x0B, 0x0C, 0, 0, 0, 0 };
+		u8 r_err[8] = { 0, 0, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01 };
+		u8 r_hi2[8] = { 0, 0, 0x0B, 0x0C, 0x2C, 0, 0, 0 }; /* 'h','i',' ' */
+		usbkey_state_feed_report(&ks, r_h, 8);
+		usbkey_state_feed_report(&ks, r_hi, 8);
+		usbkey_state_feed_report(&ks, r_err, 8);
+		usbkey_state_feed_report(&ks, r_hi2, 8);
+		CHECK("KBD rollover 1st='h'", usbkey_state_pop(&ks, &ev) && ev.ch == 'h', 1);
+		CHECK("KBD rollover 2nd='i'", usbkey_state_pop(&ks, &ev) && ev.ch == 'i', 1);
+		CHECK("KBD rollover 3rd=' ' (no re-trigger after phantom)", usbkey_state_pop(&ks, &ev) && ev.ch == ' ', 1);
+		CHECK("KBD rollover queue empty", usbkey_state_pending(&ks), 0);
+
+		/* Special keys: Backspace, Enter, Esc, Tab, Arrows */
+		u8 r_sp1[8] = { 0, 0, 0x2A, 0x28, 0x29, 0x2B, 0, 0 };
+		u8 r_sp2[8] = { 0, 0, 0x50, 0x4F, 0x52, 0x51, 0, 0 };
+		usbkey_state_feed_report(&ks, r_sp1, 8);
+		usbkey_state_feed_report(&ks, r_sp2, 8);
+		CHECK("KBD Backspace", usbkey_state_pop(&ks, &ev) && ev.kind == USBKEY_BACKSPACE, 1);
+		CHECK("KBD Enter",     usbkey_state_pop(&ks, &ev) && ev.kind == USBKEY_ENTER, 1);
+		CHECK("KBD Esc",       usbkey_state_pop(&ks, &ev) && ev.kind == USBKEY_ESC, 1);
+		CHECK("KBD Tab",       usbkey_state_pop(&ks, &ev) && ev.kind == USBKEY_TAB, 1);
+		CHECK("KBD Left",      usbkey_state_pop(&ks, &ev) && ev.kind == USBKEY_LEFT, 1);
+		CHECK("KBD Right",     usbkey_state_pop(&ks, &ev) && ev.kind == USBKEY_RIGHT, 1);
+		CHECK("KBD Up",        usbkey_state_pop(&ks, &ev) && ev.kind == USBKEY_UP, 1);
+		CHECK("KBD Down",      usbkey_state_pop(&ks, &ev) && ev.kind == USBKEY_DOWN, 1);
+
+		/* Key repeat after USBKEY_REPEAT_DELAY frames, stops cleanly on release */
+		u8 r_bs[8] = { 0, 0, 0x2A, 0, 0, 0, 0, 0 };
+		u8 r_up[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+		usbkey_state_feed_report(&ks, r_up, 8);
+		usbkey_state_feed_report(&ks, r_bs, 8);
+		CHECK("KBD initial Backspace", usbkey_state_pop(&ks, &ev) && ev.kind == USBKEY_BACKSPACE, 1);
+		for (int t = 0; t < USBKEY_REPEAT_DELAY - 1; t++) usbkey_state_tick(&ks);
+		CHECK("KBD no early repeat", usbkey_state_pending(&ks), 0);
+		usbkey_state_tick(&ks);
+		CHECK("KBD repeat fires at delay", usbkey_state_pop(&ks, &ev) && ev.kind == USBKEY_BACKSPACE, 1);
+		usbkey_state_feed_report(&ks, r_up, 8);
+		for (int t = 0; t < 30; t++) usbkey_state_tick(&ks);
+		CHECK("KBD repeat stops after release", usbkey_state_pending(&ks), 0);
+
+		/* Coexistence: USB keyboard in kbds[0] does not consume gamepad slots or alter usbpad_count() */
+		memset(pads, 0, sizeof pads);
+		memset(kbds, 0, sizeof kbds);
+		usbkey_reset();
+		pads[0].used = 1; pads[0].fd = -100; pads[0].kind = KIND_X360; pads[0].report_len = 20;
+		pads[0].report[0] = 0x00; pads[0].report[1] = 0x14; pads[0].report[3] = 0x10; /* A */
+		kbds[0].used = 1; kbds[0].fd = -200; kbds[0].gen = 42;
+		u8 kpkt[8] = { 0, 0, 0x0A, 0, 0, 0, 0, 0 }; /* 'g' */
+		apply_kbd_packet(&kbds[0], 8, kpkt);
+		CHECK("Coexist: usbpad_count() ignores kbd", usbpad_count(), 1);
+		CHECK("Coexist: usbpad_kbd_count() sees kbd", usbpad_kbd_count(), 1);
+		CHECK("Coexist: pad A still mapped", usbpad_slot_keys(0), USBPAD_A);
+		CHECK("Coexist: kbd ring buffered packet", kbds[0].rx_head != kbds[0].rx_tail, 1);
+		usbkey_feed_report(kbds[0].rx_ring[kbds[0].rx_head], 8);
+		kbds[0].rx_head = (u8)((kbds[0].rx_head + 1u) % KBD_RING_CAP);
+		CHECK("Coexist: kbd decoded 'g'", usbkey_pop(&ev) && ev.ch == 'g', 1);
+		inited = 1;
+		fake_close_calls = 0;
+		usbpad_shutdown();
+		CHECK("Coexist: shutdown closes both pad & kbd", fake_close_calls, 2);
+		memset(pads, 0, sizeof pads);
+		memset(kbds, 0, sizeof kbds);
+	}
 	printf(fails ? "\n%d FAILED\n" : "\nALL PASS\n", fails);
 	return fails != 0;
 }

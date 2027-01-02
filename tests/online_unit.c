@@ -569,18 +569,23 @@ static void test_ui_overscan_and_navigation(void)
     /* Restore demo state for remaining interactive navigation checks */
     online_ui_load_demo_state(ui);
 
-    /* Interactive navigation checks */
+    /* Interactive navigation checks: 3-tab Scanline Lounge (ROOMS -> CHAT -> ONLINE -> ROOMS) */
     ui->popup = ONLINE_POPUP_NONE;
     ui->screen = ONLINE_SCR_LOBBIES;
-    ui->tab = ONLINE_TAB_LOBBIES;
+    ui->tab = ONLINE_TAB_ROOMS;
     online_ui_handle_input(ui, OK_DOWN, false);
     assert(ui->room_sel == 1);
     online_ui_handle_input(ui, OK_TABR, false);
-    assert(ui->tab == ONLINE_TAB_FRIENDS);
+    assert(ui->tab == ONLINE_TAB_CHAT);
     online_ui_handle_input(ui, OK_TABR, false);
-    assert(ui->tab == ONLINE_TAB_PROFILE && ui->screen == ONLINE_SCR_TAG_SETUP);
+    assert(ui->tab == ONLINE_TAB_ONLINE);
+    online_ui_handle_input(ui, OK_TABR, false);
+    assert(ui->tab == ONLINE_TAB_ROOMS);
 
-    /* Type a letter and delete in Tag Setup */
+    /* Open Tag Setup from ONLINE via '-' and type/delete a letter */
+    ui->tab = ONLINE_TAB_ONLINE;
+    online_ui_handle_input(ui, OK_MINUS, false);
+    assert(ui->tab == ONLINE_TAB_PROFILE && ui->screen == ONLINE_SCR_TAG_SETUP);
     ui->grid_r = 0; ui->grid_c = 0; /* 'A' */
     online_ui_handle_input(ui, OK_A, false);
     assert(strcmp(ui->edit_tag, "JOELA") == 0);
@@ -2310,6 +2315,194 @@ static void test_locked_host_and_over_512_roms(void)
     puts("[PASS] >750 NES ROMs + locked-game PLAY ONLINE (SNES Metal Warriors/Gen/Arcade/TATE) + unlocked +HOST & CRT safe bounds");
 }
 
+static void test_lounge_v1_client_irc_and_240p_ui(void)
+{
+    /* 1. JSON parsing of GET /v1/lounge response */
+    static const char sample_json[] =
+        "{\"ok\":true,\"channel\":\"lobby\","
+        "\"announcement\":\"SCANLINE LOUNGE LIVE * PRESS L/R FOR CHAT\","
+        "\"next_id\":12,"
+        "\"messages\":["
+          "{\"id\":9,\"ts\":1798852632,\"kind\":\"news\",\"nick\":\"NEWS\",\"text\":\"SCANLINE LOUNGE LIVE\",\"room_id\":\"\",\"system\":\"\",\"title\":\"\"},"
+          "{\"id\":10,\"ts\":1798852640,\"kind\":\"room\",\"nick\":\"JOEL\",\"text\":\"OPENED SNES: SMW [7KQM]\",\"room_id\":\"r001\",\"system\":\"snes\",\"title\":\"SMW\"},"
+          "{\"id\":11,\"ts\":1798852645,\"kind\":\"invite\",\"nick\":\"CRT_KID\",\"text\":\"come play!\",\"room_id\":\"r002\",\"system\":\"arcade\",\"title\":\"MvC\"},"
+          "{\"id\":12,\"ts\":1798852650,\"kind\":\"chat\",\"nick\":\"JOEL\",\"text\":\"GGs!\",\"room_id\":\"\",\"system\":\"\",\"title\":\"\"}"
+        "],"
+        "\"online\":["
+          "{\"nick\":\"JOEL\",\"status\":\"hosting\",\"game\":\"SMW\",\"room_id\":\"r001\",\"region\":\"US-E\"},"
+          "{\"nick\":\"CRT_KID\",\"status\":\"lobby\",\"game\":\"\",\"room_id\":\"\",\"region\":\"US-W\"}"
+        "],\"online_count\":2}";
+
+    lounge_poll_resp_t *pr = calloc(1, sizeof *pr);
+    assert(pr != NULL);
+    assert(online_lounge_parse_poll_json(sample_json, strlen(sample_json), pr));
+    assert(pr->ok == true && strcmp(pr->channel, "lobby") == 0);
+    assert(strcmp(pr->announcement, "SCANLINE LOUNGE LIVE * PRESS L/R FOR CHAT") == 0);
+    assert(pr->next_id == 12);
+    assert(pr->message_count == 4);
+    assert(pr->messages[0].kind == LOUNGE_MSG_NEWS && pr->messages[0].id == 9);
+    assert(pr->messages[1].kind == LOUNGE_MSG_ROOM && strcmp(pr->messages[1].room_id, "r001") == 0);
+    assert(pr->messages[2].kind == LOUNGE_MSG_INVITE && strcmp(pr->messages[2].title, "MvC") == 0);
+    assert(pr->messages[3].kind == LOUNGE_MSG_CHAT && strcmp(pr->messages[3].text, "GGs!") == 0);
+    assert(pr->online_count == 2);
+    assert(strcmp(pr->online[0].nick, "JOEL") == 0 && strcmp(pr->online[0].status, "hosting") == 0);
+    assert(strcmp(pr->online[1].nick, "CRT_KID") == 0 && strcmp(pr->online[1].region, "US-W") == 0);
+
+    /* 2. Scrollback ring buffer (40 cap) + cursor deduplication */
+    lounge_ring_t ring;
+    online_lounge_ring_init(&ring, "lobby");
+    int added = online_lounge_ring_merge(&ring, pr->messages, pr->message_count, pr->next_id);
+    assert(added == 4 && ring.count == 4 && ring.next_id == 12);
+    assert(online_lounge_ring_merge(&ring, pr->messages, pr->message_count, pr->next_id) == 0);
+    assert(ring.count == 4);
+    for (uint32_t id = 13; id <= 60; id++) {
+        lounge_msg_t m;
+        memset(&m, 0, sizeof m);
+        m.id = id; m.kind = LOUNGE_MSG_CHAT;
+        strcpy(m.nick, "BOT");
+        snprintf(m.text, sizeof m.text, "msg %u", (unsigned)id);
+        assert(online_lounge_ring_append(&ring, &m) == 1);
+    }
+    assert(ring.count == ONLINE_LOUNGE_MAX_MSGS);
+    assert(ring.msgs[0].id == 21 && ring.msgs[39].id == 60 && ring.next_id == 60);
+    free(pr);
+
+    /* 3. Slash-command parsing & local mute filtering */
+    lounge_parsed_cmd_t cmd;
+    assert(online_lounge_parse_command("  hello world  ", &cmd) && cmd.kind == LOUNGE_CMD_CHAT && strcmp(cmd.arg, "hello world") == 0);
+    assert(online_lounge_parse_command("/nick RetroKing", &cmd) && cmd.kind == LOUNGE_CMD_NICK && strcmp(cmd.arg, "RetroKing") == 0);
+    assert(online_lounge_parse_command("/ME grabs P1", &cmd) && cmd.kind == LOUNGE_CMD_ME && strcmp(cmd.arg, "grabs P1") == 0);
+    assert(online_lounge_parse_command("/invite come play", &cmd) && cmd.kind == LOUNGE_CMD_INVITE && strcmp(cmd.arg, "come play") == 0);
+    assert(online_lounge_parse_command("/who", &cmd) && cmd.kind == LOUNGE_CMD_WHO);
+    assert(online_lounge_parse_command("/mute Troll99", &cmd) && cmd.kind == LOUNGE_CMD_MUTE && strcmp(cmd.arg, "Troll99") == 0);
+    assert(online_lounge_parse_command("/unmute Troll99", &cmd) && cmd.kind == LOUNGE_CMD_UNMUTE && strcmp(cmd.arg, "Troll99") == 0);
+    assert(online_lounge_parse_command("/announce Tournament!", &cmd) && cmd.kind == LOUNGE_CMD_ANNOUNCE && strcmp(cmd.arg, "Tournament!") == 0);
+    assert(online_lounge_parse_command("/bogus", &cmd) && cmd.kind == LOUNGE_CMD_UNKNOWN);
+    assert(!online_lounge_parse_command("   ", &cmd));
+
+    lounge_mute_list_t ml;
+    memset(&ml, 0, sizeof ml);
+    assert(online_lounge_mute_add(&ml, "Troll99"));
+    assert(online_lounge_is_muted(&ml, "troll99"));
+    lounge_msg_t m_troll = { .kind = LOUNGE_MSG_CHAT };
+    strcpy(m_troll.nick, "TROLL99");
+    lounge_msg_t m_news = { .kind = LOUNGE_MSG_NEWS };
+    strcpy(m_news.nick, "TROLL99");
+    assert(!online_lounge_msg_visible(&ml, &m_troll));
+    assert(online_lounge_msg_visible(&ml, &m_news));
+    assert(online_lounge_mute_remove(&ml, "TROLL99"));
+    assert(online_lounge_msg_visible(&ml, &m_troll));
+
+    /* 4. Interactive Lounge UI: USB keyboard typing, Tab autocomplete, Quick-Chat, OSK, [ROOM] jump, ONLINE ping/join */
+    uint32_t fb[ONLINE_W * ONLINE_H];
+    online_canvas_t canvas;
+    online_canvas_init(&canvas, fb, true);
+
+    online_ui_t *ui = calloc(1, sizeof *ui);
+    assert(ui != NULL);
+    online_ui_init(ui, false, "USB PAD");
+    online_ui_load_demo_lounge_state(ui, "lounge-chat");
+    assert(ui->tab == ONLINE_TAB_CHAT);
+
+    ui->chat_focus_history = false;
+    ui->chat_input[0] = 0; ui->chat_cursor = 0;
+    const char *s_cmd = "/ni";
+    for (const char *p = s_cmd; *p; p++) {
+        usbkey_event_t ev = { .kind = USBKEY_CHAR, .ch = *p };
+        online_ui_handle_key(ui, &ev, false);
+    }
+    usbkey_event_t ev_tab = { .kind = USBKEY_TAB };
+    online_ui_handle_key(ui, &ev_tab, false);
+    assert(strcmp(ui->chat_input, "/nick ") == 0);
+
+    usbkey_event_t ev_esc = { .kind = USBKEY_ESC };
+    online_ui_handle_key(ui, &ev_esc, false);
+    assert(ui->chat_input[0] == 0);
+    const char *s_at = "@cr";
+    for (const char *p = s_at; *p; p++) {
+        usbkey_event_t ev = { .kind = USBKEY_CHAR, .ch = *p };
+        online_ui_handle_key(ui, &ev, false);
+    }
+    online_ui_handle_key(ui, &ev_tab, false);
+    assert(strcmp(ui->chat_input, "@CRT_KID ") == 0);
+    const char *s_gg = "GGs!";
+    for (const char *p = s_gg; *p; p++) {
+        usbkey_event_t ev = { .kind = USBKEY_CHAR, .ch = *p };
+        online_ui_handle_key(ui, &ev, false);
+    }
+    int prev_cnt = ui->lobby_chat.count;
+    usbkey_event_t ev_ent = { .kind = USBKEY_ENTER };
+    online_ui_handle_key(ui, &ev_ent, false);
+    assert(ui->chat_input[0] == 0);
+    assert(ui->lobby_chat.count == prev_cnt + 1);
+    assert(strcmp(ui->lobby_chat.msgs[ui->lobby_chat.count - 1].text, "@CRT_KID GGs!") == 0);
+
+    assert(online_ui_send_chat_line(ui, "/who", false));
+    assert(strstr(ui->lobby_chat.msgs[ui->lobby_chat.count - 1].text, "CRT_KID") != NULL);
+    assert(online_ui_send_chat_line(ui, "/mute CRT_KID", false));
+    assert(online_lounge_is_muted(&ui->mute_list, "CRT_KID"));
+    assert(online_ui_send_chat_line(ui, "/unmute CRT_KID", false));
+    assert(!online_lounge_is_muted(&ui->mute_list, "CRT_KID"));
+
+    online_ui_handle_input(ui, OK_ONE, false);
+    assert(ui->popup == ONLINE_POPUP_QUICKCHAT);
+    prev_cnt = ui->lobby_chat.count;
+    online_ui_handle_input(ui, OK_A, false);
+    assert(ui->popup == ONLINE_POPUP_NONE && ui->lobby_chat.count == prev_cnt + 1);
+    assert(strcmp(ui->lobby_chat.msgs[ui->lobby_chat.count - 1].text, "GGs!") == 0);
+
+    ui->chat_focus_history = false;
+    online_ui_handle_input(ui, OK_A, false);
+    assert(ui->popup == ONLINE_POPUP_OSK);
+    ui->osk_r = 1; ui->osk_c = 0; /* 'q' */
+    online_ui_handle_input(ui, OK_A, false);
+    assert(strcmp(ui->chat_input, "q") == 0);
+    online_ui_handle_input(ui, OK_PLUS, false); /* SEND */
+    assert(ui->popup == ONLINE_POPUP_NONE && ui->chat_input[0] == 0);
+
+    online_ui_load_demo_lounge_state(ui, "lounge-chat");
+    ui->chat_focus_history = true;
+    ui->chat_sel = 3; /* [ROOM] OPENED SNES: SUPER MARIO WORLD [S7M4] */
+    online_ui_handle_input(ui, OK_A, false);
+    assert(ui->tab == ONLINE_TAB_ROOMS && ui->room_sel == 0);
+    assert(strstr(ui->toast, "SUPER MARIO WORLD") != NULL);
+
+    online_ui_load_demo_lounge_state(ui, "lounge-online");
+    ui->online_sel = 0;
+    online_ui_handle_input(ui, OK_A, false);
+    assert(ui->tab == ONLINE_TAB_CHAT && strcmp(ui->chat_input, "@JOEL ") == 0);
+
+    online_ui_load_demo_lounge_state(ui, "lounge-online");
+    ui->online_sel = 2; /* SHMUP97 hosting TATE DODONPACHI */
+    online_ui_handle_input(ui, OK_A, false);
+    assert(ui->tab == ONLINE_TAB_ROOMS && ui->sys_filter == ONLINE_SYS_TATE && online_ui_is_rot90(ui));
+
+    /* 5. Strict 16px CRT safe-border overscan audit across ALL Horizontal AND TATE Lounge screens & modals */
+    static const char *const horiz_modes[] = {
+        "lounge-rooms", "lounge-chat", "lounge-quickchat", "lounge-osk", "lounge-online", "lounge-room-jump"
+    };
+    for (size_t i = 0; i < sizeof horiz_modes / sizeof horiz_modes[0]; i++) {
+        online_ui_load_demo_lounge_state(ui, horiz_modes[i]);
+        online_ui_draw(ui, &canvas);
+        assert(canvas.rot90 == false);
+        assert_safe_bounds(horiz_modes[i], &canvas);
+    }
+
+    static const char *const tate_modes[] = {
+        "tate-lounge-rooms", "tate-lounge-chat", "tate-lounge-quickchat", "tate-lounge-osk", "tate-lounge-online"
+    };
+    for (size_t i = 0; i < sizeof tate_modes / sizeof tate_modes[0]; i++) {
+        online_ui_load_demo_lounge_state(ui, tate_modes[i]);
+        online_ui_draw(ui, &canvas);
+        assert(canvas.rot90 == true);
+        assert_tate_safe_bounds(tate_modes[i], &canvas);
+    }
+
+    online_ui_free(ui);
+    free(ui);
+    puts("[PASS] Scanline Lounge v1 JSON, ring buffer, IRC cmds, mute, USB KB, Quick-Chat, OSK, [ROOM] jump & Horiz/TATE 16px safe bounds");
+}
+
 int main(void)
 {
     test_ed25519_rfc8032();
@@ -2324,6 +2517,7 @@ int main(void)
     test_tate_online_and_dynamic_pills();
     test_offline_large_bps_and_offline_diag();
     test_locked_host_and_over_512_roms();
-    puts("ALL SCANLINE ONLINE NES + SNES + GENESIS + ARCADE + TATE UNIT TESTS PASSED");
+    test_lounge_v1_client_irc_and_240p_ui();
+    puts("ALL SCANLINE ONLINE NES + SNES + GENESIS + ARCADE + TATE + LOUNGE UNIT TESTS PASSED");
     return 0;
 }

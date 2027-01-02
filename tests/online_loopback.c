@@ -588,10 +588,49 @@ int main(int argc, char **argv)
     assert(online_write_handoff_cfg(ONLINE_HANDOFF_FILE, tate_mame_path, &tate_guest_rm.launch, ip));
     assert(online_client_leave(&host, tate_host_rm.id));
     (void)ddp_sha;
-    printf("[14/14] TATE Vertical (MAME2003+) room + ZIP SHA-256 + orientation=tate + TATE DOL handoff ok\n");
+    printf("[14/15] TATE Vertical (MAME2003+) room + ZIP SHA-256 + orientation=tate + TATE DOL handoff ok\n");
+
+    /* 15. Scanline Lounge v1: GET /v1/lounge, POST /v1/lounge/heartbeat, POST /v1/chat (/me, chat, since dedup) */
+    {
+        lounge_poll_resp_t *lp = calloc(1, sizeof *lp);
+        assert(lp != NULL);
+        lounge_poll_req_t lreq = {
+            .channel = "lobby", .since = 0, .nick = prof_host.tag,
+            .status = "lobby", .game = "", .room_id = "", .region = "US-E",
+            .client_id = prof_host.player_id
+        };
+        assert(online_client_lounge_poll(&host, &lreq, lp) && lp->ok);
+        assert(lp->online_count >= 1);
+        uint32_t since_id = lp->next_id;
+
+        int hb_cnt = 0;
+        assert(online_client_lounge_heartbeat(&guest, prof_guest.tag, "lobby", "", "", "US-E",
+                                              prof_guest.player_id, &hb_cnt));
+        assert(hb_cnt >= 2);
+
+        lounge_msg_t sent_msg;
+        uint32_t next_id = 0;
+        assert(online_client_lounge_chat(&host, "lobby", prof_host.tag, "chat",
+                                         "Loopback Lounge hello!", "", prof_host.player_id,
+                                         &sent_msg, &next_id, NULL, 0));
+        assert(sent_msg.id > since_id && strcmp(sent_msg.text, "Loopback Lounge hello!") == 0);
+
+        lreq.since = since_id;
+        assert(online_client_lounge_poll(&guest, &lreq, lp) && lp->ok);
+        bool found_msg = false;
+        for (int i = 0; i < lp->message_count; i++) {
+            if (lp->messages[i].id == sent_msg.id &&
+                strcmp(lp->messages[i].text, "Loopback Lounge hello!") == 0) {
+                found_msg = true;
+            }
+        }
+        assert(found_msg);
+        free(lp);
+        printf("[15/15] Scanline Lounge v1 poll/heartbeat/chat/cursor round-trip ok\n");
+    }
 
     online_client_net_down(&host);
     online_client_net_down(&guest);
-    puts("LIVE NES + SNES + GENESIS + ARCADE + TATE LOOPBACK INTEGRATION PASSED");
+    puts("LIVE NES + SNES + GENESIS + ARCADE + TATE + LOUNGE LOOPBACK INTEGRATION PASSED");
     return 0;
 }

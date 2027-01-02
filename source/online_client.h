@@ -13,6 +13,92 @@
 #define ONLINE_ERR_MAX        64
 #define ONLINE_DEFAULT_TIMEOUT_MS 4000
 
+#define ONLINE_LOUNGE_MAX_MSGS    40
+#define ONLINE_LOUNGE_MAX_ONLINE  40
+#define ONLINE_LOUNGE_MAX_MUTES   16
+#define ONLINE_LOUNGE_TEXT_MAX    124
+#define ONLINE_LOUNGE_ANN_MAX     124
+#define ONLINE_LOUNGE_ADMIN_KEY_FILE "sd:/menu240/lounge-admin.key"
+
+typedef enum {
+    LOUNGE_MSG_CHAT   = 0,
+    LOUNGE_MSG_NEWS   = 1,
+    LOUNGE_MSG_ROOM   = 2,
+    LOUNGE_MSG_INVITE = 3,
+    LOUNGE_MSG_ACTION = 4,
+    LOUNGE_MSG_SYS    = 5,
+} lounge_msg_kind_t;
+
+typedef struct {
+    uint32_t id;
+    uint32_t ts;
+    lounge_msg_kind_t kind;
+    char nick[20];
+    char text[ONLINE_LOUNGE_TEXT_MAX];
+    char room_id[32];
+    char system[12];
+    char title[64];
+} lounge_msg_t;
+
+typedef struct {
+    char nick[20];
+    char status[16];     /* lobby | hosting | in_match */
+    char game[52];
+    char room_id[32];
+    char region[12];
+} lounge_player_t;
+
+typedef struct {
+    bool ok;
+    char channel[40];
+    char announcement[ONLINE_LOUNGE_ANN_MAX];
+    uint32_t next_id;
+    lounge_msg_t messages[ONLINE_LOUNGE_MAX_MSGS];
+    int message_count;
+    lounge_player_t online[ONLINE_LOUNGE_MAX_ONLINE];
+    int online_count;
+} lounge_poll_resp_t;
+
+typedef struct {
+    const char *channel; /* "lobby" or "room:<id>" */
+    uint32_t since;
+    const char *nick;
+    const char *status;  /* "lobby" | "hosting" | "in_match" */
+    const char *game;
+    const char *room_id;
+    const char *region;
+    const char *client_id;
+} lounge_poll_req_t;
+
+typedef struct {
+    char channel[40];
+    uint32_t next_id;
+    lounge_msg_t msgs[ONLINE_LOUNGE_MAX_MSGS];
+    int count;
+} lounge_ring_t;
+
+typedef struct {
+    char nicks[ONLINE_LOUNGE_MAX_MUTES][20];
+    int count;
+} lounge_mute_list_t;
+
+typedef enum {
+    LOUNGE_CMD_CHAT = 0,
+    LOUNGE_CMD_NICK,
+    LOUNGE_CMD_ME,
+    LOUNGE_CMD_INVITE,
+    LOUNGE_CMD_WHO,
+    LOUNGE_CMD_MUTE,
+    LOUNGE_CMD_UNMUTE,
+    LOUNGE_CMD_ANNOUNCE,
+    LOUNGE_CMD_UNKNOWN,
+} lounge_cmd_kind_t;
+
+typedef struct {
+    lounge_cmd_kind_t kind;
+    char arg[ONLINE_LOUNGE_TEXT_MAX];
+} lounge_parsed_cmd_t;
+
 typedef struct {
     bool ok;
     char relay_host[64];
@@ -216,6 +302,36 @@ bool online_client_list_blocks(online_client_t *c, online_block_t *out,
                                int max_blocks, int *count_out);
 bool online_client_add_block(online_client_t *c, const char *handle);
 bool online_client_remove_block(online_client_t *c, const char *player_id);
+
+/* Scanline Lounge v1 endpoints & pure helpers */
+lounge_msg_kind_t online_lounge_kind_from_str(const char *s);
+bool online_lounge_parse_poll_json(const char *json, size_t len, lounge_poll_resp_t *out);
+void online_lounge_ring_init(lounge_ring_t *ring, const char *channel);
+int  online_lounge_ring_append(lounge_ring_t *ring, const lounge_msg_t *msg);
+int  online_lounge_ring_merge(lounge_ring_t *ring, const lounge_msg_t *msgs,
+                              int count, uint32_t next_id);
+bool online_lounge_mute_add(lounge_mute_list_t *m, const char *nick);
+bool online_lounge_mute_remove(lounge_mute_list_t *m, const char *nick);
+bool online_lounge_mute_toggle(lounge_mute_list_t *m, const char *nick);
+bool online_lounge_is_muted(const lounge_mute_list_t *m, const char *nick);
+bool online_lounge_msg_visible(const lounge_mute_list_t *m, const lounge_msg_t *msg);
+bool online_lounge_parse_command(const char *input, lounge_parsed_cmd_t *out);
+bool online_lounge_load_admin_key(const char *path, char *out, size_t cap);
+
+bool online_client_lounge_poll(online_client_t *c, const lounge_poll_req_t *req,
+                               lounge_poll_resp_t *out);
+bool online_client_lounge_heartbeat(online_client_t *c, const char *nick,
+                                    const char *status, const char *game,
+                                    const char *room_id, const char *region,
+                                    const char *client_id, int *online_count_out);
+bool online_client_lounge_chat(online_client_t *c, const char *channel,
+                               const char *nick, const char *kind,
+                               const char *text, const char *room_id,
+                               const char *client_id, lounge_msg_t *msg_out,
+                               uint32_t *next_id_out, char *renamed_nick_out,
+                               size_t renamed_nick_cap);
+bool online_client_lounge_admin_announce(online_client_t *c, const char *admin_key,
+                                         const char *text, bool replace);
 
 /* Shared trust anchor accessor provided by github.c (or standalone anchors.h). */
 const br_x509_trust_anchor *scanline_trust_anchors(size_t *count_out);

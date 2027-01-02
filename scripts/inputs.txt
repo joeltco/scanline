@@ -70,6 +70,8 @@ source/thumbs.c
 source/thumbs.h
 source/update.c
 source/update.h
+source/usbkey.c
+source/usbkey.h
 source/usbpad.c
 source/usbpad.h
 source/video_codes.h
@@ -191,15 +193,18 @@ server/src/crypto.mjs
 server/src/http_api.mjs
 server/src/index.mjs
 server/src/lobby.mjs
+server/src/lounge.mjs
 server/src/patch_validate.mjs
 server/src/profanity.mjs
 server/src/ratelimit.mjs
 server/src/server.mjs
 server/src/store.mjs
 server/src/udp_relay.mjs
+server/test/lounge.test.mjs
 server/test/mod_patch.test.mjs
 server/test/server.test.mjs
 server/test/udp_unit.test.mjs
+server/tools/lounge-admin.mjs
 defaults/menu240/gamegear/overlays/gamegear-1702.png
 defaults/menu240/gamegear/overlays/gamegear-1702.cfg
 defaults/menu240/ngp/overlays/ngp-1702.png

@@ -70,6 +70,43 @@ export class Store {
       CREATE INDEX IF NOT EXISTS idx_players_handle ON players(tag, discriminator);
       CREATE INDEX IF NOT EXISTS idx_blocks_blocked ON blocks(blocked_id);
       CREATE INDEX IF NOT EXISTS idx_bans_lookup ON bans(kind, value);
+
+      CREATE TABLE IF NOT EXISTS lounge_announcements (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        text TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS lounge_messages (
+        id INTEGER PRIMARY KEY,
+        channel TEXT NOT NULL,
+        ts INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        nick TEXT NOT NULL,
+        text TEXT NOT NULL,
+        room_id TEXT NOT NULL DEFAULT '',
+        system TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL DEFAULT ''
+      );
+
+      CREATE TABLE IF NOT EXISTS lounge_bans (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL CHECK(kind IN ('nick', 'client_id', 'ip', 'pubkey')),
+        value TEXT NOT NULL,
+        mode TEXT NOT NULL DEFAULT 'ban' CHECK(mode IN ('ban', 'mute')),
+        reason TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER,
+        UNIQUE(kind, value)
+      );
+
+      CREATE TABLE IF NOT EXISTS lounge_meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_lounge_msg_chan ON lounge_messages(channel, id);
+      CREATE INDEX IF NOT EXISTS idx_lounge_bans_lookup ON lounge_bans(kind, value);
     `);
   }
 
@@ -455,6 +492,160 @@ export class Store {
     return this.db.prepare("SELECT kind, value, reason, created_at, expires_at FROM bans ORDER BY created_at DESC").all();
   }
 
+  // --- Scanline Lounge Persistence ---
+
+  getLoungeLastId() {
+    const meta = this.db.prepare("SELECT value FROM lounge_meta WHERE key = 'last_id'").get();
+    const fromMeta = meta ? Number(meta.value) || 0 : 0;
+    const row = this.db.prepare("SELECT COALESCE(MAX(id), 0) AS max_id FROM lounge_messages").get();
+    const fromMsgs = row ? Number(row.max_id) || 0 : 0;
+    return Math.max(fromMeta, fromMsgs);
+  }
+
+  setLoungeLastId(id) {
+    this.db
+      .prepare(
+        `INSERT INTO lounge_meta (key, value) VALUES ('last_id', ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+      )
+      .run(String(id));
+  }
+
+  listLoungeAnnouncements() {
+    return this.db
+      .prepare("SELECT id, text, created_at FROM lounge_announcements ORDER BY id ASC")
+      .all()
+      .map((r) => ({ id: r.id, text: r.text, created_at: r.created_at }));
+  }
+
+  addLoungeAnnouncement(text, maxCount = 5) {
+    const now = Date.now();
+    // Deduplicate identical announcement so it moves to latest position.
+    this.db.prepare("DELETE FROM lounge_announcements WHERE text = ?").run(text);
+    this.db
+      .prepare("INSERT INTO lounge_announcements (text, created_at) VALUES (?, ?)")
+      .run(text, now);
+    const rows = this.listLoungeAnnouncements();
+    if (rows.length > maxCount) {
+      const excess = rows.length - maxCount;
+      for (let i = 0; i < excess; i++) {
+        this.db.prepare("DELETE FROM lounge_announcements WHERE id = ?").run(rows[i].id);
+      }
+    }
+    return this.listLoungeAnnouncements();
+  }
+
+  clearLoungeAnnouncements() {
+    const info = this.db.prepare("DELETE FROM lounge_announcements").run();
+    return info.changes;
+  }
+
+  loadLoungeLobbyMessages(limit = 40) {
+    const rows = this.db
+      .prepare(
+        `SELECT id, ts, kind, nick, text, room_id, system, title
+         FROM lounge_messages
+         WHERE channel = 'lobby'
+         ORDER BY id DESC
+         LIMIT ?`
+      )
+      .all(limit);
+    return rows.reverse().map((r) => ({
+      id: r.id,
+      ts: r.ts,
+      kind: r.kind,
+      nick: r.nick,
+      text: r.text,
+      room_id: r.room_id,
+      system: r.system,
+      title: r.title,
+    }));
+  }
+
+  saveLoungeLobbyMessage(msg, maxScrollback = 40) {
+    this.db
+      .prepare(
+        `INSERT INTO lounge_messages (id, channel, ts, kind, nick, text, room_id, system, title)
+         VALUES (?, 'lobby', ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(msg.id, msg.ts, msg.kind, msg.nick, msg.text, msg.room_id, msg.system, msg.title);
+    this.setLoungeLastId(msg.id);
+    this.db
+      .prepare(
+        `DELETE FROM lounge_messages
+         WHERE channel = 'lobby'
+           AND id NOT IN (
+             SELECT id FROM lounge_messages WHERE channel = 'lobby' ORDER BY id DESC LIMIT ?
+           )`
+      )
+      .run(maxScrollback);
+  }
+
+  clearLoungeLobbyMessages() {
+    const info = this.db.prepare("DELETE FROM lounge_messages WHERE channel = 'lobby'").run();
+    return info.changes;
+  }
+
+  addLoungeBan({ kind, value, mode = "ban", reason = "", expiresAt = null }) {
+    const normVal = kind === "ip" ? value.trim() : value.trim().toLowerCase();
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO lounge_bans (kind, value, mode, reason, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(kind, value) DO UPDATE SET
+           mode = excluded.mode,
+           reason = excluded.reason,
+           created_at = excluded.created_at,
+           expires_at = excluded.expires_at`
+      )
+      .run(kind, normVal, mode, reason, now, expiresAt);
+    return { kind, value: normVal, mode, reason, created_at: now, expires_at: expiresAt };
+  }
+
+  removeLoungeBan({ kind = null, value }) {
+    const trimmed = String(value || "").trim();
+    if (!trimmed) return false;
+    if (kind) {
+      const normVal = kind === "ip" ? trimmed : trimmed.toLowerCase();
+      const info = this.db
+        .prepare("DELETE FROM lounge_bans WHERE kind = ? AND value = ?")
+        .run(kind, normVal);
+      return info.changes > 0;
+    }
+    const info = this.db
+      .prepare("DELETE FROM lounge_bans WHERE value = ? OR value = ?")
+      .run(trimmed, trimmed.toLowerCase());
+    return info.changes > 0;
+  }
+
+  checkLoungeBan({ nick = null, clientId = null, ip = null, pubkey = null }, now = Date.now()) {
+    const checks = [];
+    if (pubkey) checks.push(["pubkey", pubkey.toLowerCase()]);
+    if (ip) checks.push(["ip", ip.trim()]);
+    if (clientId) checks.push(["client_id", clientId.trim().toLowerCase()]);
+    if (nick) checks.push(["nick", nick.trim().toLowerCase()]);
+    for (const [kind, value] of checks) {
+      const row = this.db
+        .prepare("SELECT mode, reason, expires_at FROM lounge_bans WHERE kind = ? AND value = ?")
+        .get(kind, value);
+      if (row) {
+        if (row.expires_at === null || row.expires_at > now) {
+          return { restricted: true, mode: row.mode, kind, reason: row.reason };
+        }
+        this.db.prepare("DELETE FROM lounge_bans WHERE kind = ? AND value = ?").run(kind, value);
+      }
+    }
+    return { restricted: false };
+  }
+
+  listLoungeBans(now = Date.now()) {
+    this.db.prepare("DELETE FROM lounge_bans WHERE expires_at IS NOT NULL AND expires_at <= ?").run(now);
+    return this.db
+      .prepare("SELECT kind, value, mode, reason, created_at, expires_at FROM lounge_bans ORDER BY created_at DESC")
+      .all();
+  }
+
   pruneExpired(now = Date.now()) {
     for (const [k, v] of this.challenges) {
       if (now > v.expiresAt) this.challenges.delete(k);
@@ -463,6 +654,7 @@ export class Store {
       if (now > v.expiresAt) this.tokens.delete(k);
     }
     this.db.prepare("DELETE FROM bans WHERE expires_at IS NOT NULL AND expires_at <= ?").run(now);
+    this.db.prepare("DELETE FROM lounge_bans WHERE expires_at IS NOT NULL AND expires_at <= ?").run(now);
   }
 
   close() {

@@ -4,6 +4,7 @@
 #include "online_client.h"
 #include "online_patch.h"
 #include "online_store.h"
+#include "usbkey.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -40,9 +41,12 @@ enum {
 };
 
 typedef enum {
-    ONLINE_TAB_LOBBIES = 0,
-    ONLINE_TAB_FRIENDS = 1,
-    ONLINE_TAB_PROFILE = 2,
+    ONLINE_TAB_ROOMS   = 0,
+    ONLINE_TAB_LOBBIES = 0, /* compatibility alias */
+    ONLINE_TAB_CHAT    = 1,
+    ONLINE_TAB_ONLINE  = 2,
+    ONLINE_TAB_FRIENDS = 3,
+    ONLINE_TAB_PROFILE = 4,
 } online_tab_t;
 
 typedef enum {
@@ -59,6 +63,8 @@ typedef enum {
     ONLINE_POPUP_ADD_FRIEND = 3,
     ONLINE_POPUP_PATCH_PICKER = 4,
     ONLINE_POPUP_HOST_PATCH = 5,
+    ONLINE_POPUP_QUICKCHAT = 6,
+    ONLINE_POPUP_OSK = 7,
 } online_popup_t;
 
 typedef enum {
@@ -238,6 +244,31 @@ typedef struct {
     /* Pause preview/overlay state (Screen 4) */
     online_pause_state_t pause;
 
+    /* Scanline Lounge v1 state (Announcements, IRC Chat, Online Roster, Quick-Chat, OSK) */
+    char lounge_announcement[ONLINE_LOUNGE_ANN_MAX];
+    lounge_ring_t lobby_chat;
+    lounge_ring_t room_chat;
+    lounge_player_t online_players[ONLINE_LOUNGE_MAX_ONLINE];
+    int online_player_count;
+    int online_sel;
+    int online_top;
+    lounge_mute_list_t mute_list;
+
+    bool chat_on_room;          /* false = #lobby, true = #room:<id> */
+    bool chat_focus_history;    /* true when D-pad scrolled into chat history */
+    int  chat_sel;              /* selected visible message index when chat_focus_history */
+    int  chat_scroll;           /* lines scrolled up from bottom (0 = pinned to newest) */
+    int  chat_unread;           /* unread messages arrived while away from CHAT tab */
+    char chat_input[ONLINE_LOUNGE_TEXT_MAX];
+    int  chat_cursor;           /* cursor offset in chat_input */
+    int  chat_typing_cooldown;  /* frames to defer background poll while actively typing */
+
+    int  quickchat_sel;
+    int  osk_r, osk_c;
+    bool osk_shift;
+    bool kb_connected;
+    unsigned lounge_poll_ticks;
+
     /* Toast / status message */
     char toast[64];
     int toast_timer;
@@ -294,9 +325,15 @@ bool online_ui_connect_and_refresh(online_ui_t *ui);
 void online_ui_refresh_rooms(online_ui_t *ui);
 void online_ui_refresh_friends(online_ui_t *ui);
 void online_ui_poll_waiting_room(online_ui_t *ui);
+void online_ui_poll_lounge(online_ui_t *ui);
+void online_ui_lounge_heartbeat(online_ui_t *ui);
+bool online_ui_send_chat_line(online_ui_t *ui, const char *raw_line, bool allow_network);
+bool online_ui_autocomplete_chat(online_ui_t *ui);
+bool online_ui_is_typing(const online_ui_t *ui);
 
 /* Pure input step (returns true if a network action was performed or state changed) */
 void online_ui_handle_input(online_ui_t *ui, int keys, bool allow_network);
+void online_ui_handle_key(online_ui_t *ui, const usbkey_event_t *ev, bool allow_network);
 
 /* Render current screen (+ active popup) strictly within 16px CRT safe bounds */
 void online_ui_draw(const online_ui_t *ui, online_canvas_t *c);
@@ -314,5 +351,6 @@ void online_ui_load_demo_genesis_state(online_ui_t *ui, const char *which);
 void online_ui_load_demo_arcade_state(online_ui_t *ui, const char *which);
 void online_ui_load_demo_tate_state(online_ui_t *ui, const char *which);
 void online_ui_load_demo_horiz_dynamic_state(online_ui_t *ui);
+void online_ui_load_demo_lounge_state(online_ui_t *ui, const char *which);
 
 #endif

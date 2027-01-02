@@ -14,10 +14,12 @@ import { sanitizePatchName, validatePatchBuffer } from "./patch_validate.mjs";
 import { validateRoomTitle } from "./profanity.mjs";
 
 export class LobbyManager {
-  constructor({ config, store, relay }) {
+  constructor({ config, store, relay, onRoomCreated = null, onRoomClosed = null }) {
     this.config = config;
     this.store = store;
     this.relay = relay;
+    this.onRoomCreated = onRoomCreated;
+    this.onRoomClosed = onRoomClosed;
 
     this.roomsById = new Map(); // roomId -> room
     this.roomsByCode = new Map(); // 4-char CODE -> room
@@ -174,6 +176,22 @@ export class LobbyManager {
     return this.roomsById.get(trimmed) ?? this.roomsByCode.get(trimmed.toUpperCase()) ?? null;
   }
 
+  getRoomMeta(idOrCode) {
+    const room = this._resolveRoom(idOrCode);
+    if (!room || room.state === "closed") return null;
+    return {
+      id: room.id,
+      code: room.code,
+      visibility: room.visibility,
+      system: room.system,
+      engine: room.engine,
+      title: room.title,
+      state: room.state,
+      hostId: room.hostId,
+      region: room.region,
+    };
+  }
+
   _cancelLaunch(room, reason = "cancelled") {
     if (!room.launch) return;
     const sid = room.launch.sessionId;
@@ -202,6 +220,13 @@ export class LobbyManager {
       }
     }
     room.slots = [];
+    if (typeof this.onRoomClosed === "function") {
+      try {
+        this.onRoomClosed(room.id, reason);
+      } catch {
+        // Ignore observer errors so room teardown never fails.
+      }
+    }
   }
 
   createRoom(hostPlayer, body = {}) {
@@ -419,6 +444,14 @@ export class LobbyManager {
     this.roomsById.set(room.id, room);
     this.roomsByCode.set(room.code, room);
     this.roomByPlayerId.set(hostPlayer.player_id, room.id);
+
+    if (typeof this.onRoomCreated === "function") {
+      try {
+        this.onRoomCreated(room, hostPlayer);
+      } catch {
+        // Ignore observer errors so room creation never fails.
+      }
+    }
 
     return { ok: true, room: this._formatRoomDetail(room, hostPlayer.player_id) };
   }

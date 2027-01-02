@@ -1,6 +1,7 @@
 /* Wii runtime glue for Scanline Online (included by source/main.c). */
 #if !defined(FORWARDER) && !defined(GECKO_BOOT)
 #include "online_ui.h"
+#include <ogc/lwp_watchdog.h>
 
 static int read_online_held(void)
 {
@@ -107,7 +108,9 @@ static void run_online_menu_ex(enum core host_core, const char *host_title,
 	if (showcase_mode && !strncmp(showcase_mode, "demo:", 5)) {
 		is_demo = true;
 		const char *which = showcase_mode + 5;
-		if (!strcmp(which, "tate-lobbies") || !strcmp(which, "tate-waiting") ||
+		if (!strncmp(which, "lounge-", 7) || !strncmp(which, "tate-lounge-", 12)) {
+			online_ui_load_demo_lounge_state(ui, which);
+		} else if (!strcmp(which, "tate-lobbies") || !strcmp(which, "tate-waiting") ||
 		    !strcmp(which, "tate-code") || !strcmp(which, "tate-host") ||
 		    !strcmp(which, "tate-tag") || !strcmp(which, "tate-pause")) {
 			online_ui_load_demo_tate_state(ui, which);
@@ -131,7 +134,37 @@ static void run_online_menu_ex(enum core host_core, const char *host_title,
 		}
 	} else {
 		online_ui_connect_and_refresh(ui);
-		if (showcase_mode && !strcmp(showcase_mode, "waiting")) ui->screen = ONLINE_SCR_WAITING;
+		if (showcase_mode && !strcmp(showcase_mode, "live:lounge-roundtrip")) {
+			ui->screen = ONLINE_SCR_LOBBIES;
+			ui->tab = ONLINE_TAB_CHAT;
+			ui->chat_on_room = false;
+			ui->chat_unread = 0;
+			char marker[64];
+			snprintf(marker, sizeof marker, "BEARSSL-DOLPHIN-RT-%04X", (unsigned)(gettime() & 0xFFFFu));
+			uint32_t before_id = ui->lobby_chat.next_id;
+			bool sent_ok = ui->connected && online_ui_send_chat_line(ui, marker, true);
+			/* Reset cursor to before_id and re-poll GET /v1/lounge?since=before_id over BearSSL TLS */
+			ui->lobby_chat.next_id = before_id;
+			online_ui_poll_lounge(ui);
+			bool recv_ok = false;
+			for (int i = 0; i < ui->lobby_chat.count; i++) {
+				if (strstr(ui->lobby_chat.msgs[i].text, marker)) {
+					recv_ok = true;
+					break;
+				}
+			}
+			if (sd_ok) {
+				FILE *rf = fopen("sd:/menu240/lounge_roundtrip.txt", "wb");
+				if (rf) {
+					fprintf(rf, "connected=%d auth=%d sent=%d recv=%d online=%d marker=%s ann=%s err=%s\n",
+					        ui->connected ? 1 : 0, ui->authenticated ? 1 : 0,
+					        sent_ok ? 1 : 0, recv_ok ? 1 : 0,
+					        ui->online_player_count, marker,
+					        ui->lounge_announcement, ui->client.last_error_msg);
+					fclose(rf);
+				}
+			}
+		} else if (showcase_mode && !strcmp(showcase_mode, "waiting")) ui->screen = ONLINE_SCR_WAITING;
 		else if (showcase_mode && !strcmp(showcase_mode, "tag")) { ui->screen = ONLINE_SCR_TAG_SETUP; ui->tab = ONLINE_TAB_PROFILE; }
 		else if (showcase_mode && !strcmp(showcase_mode, "pause")) ui->screen = ONLINE_SCR_PAUSE;
 		else if (showcase_mode && !strcmp(showcase_mode, "patch-picker")) {
@@ -175,14 +208,28 @@ static void run_online_menu_ex(enum core host_core, const char *host_title,
 
 		online_ui_handle_input(ui, k, !is_demo);
 
-		if (!is_demo && ui->authenticated) {
-			if (ui->in_room && ++ui->poll_ticks >= 90) {
+		/* Drain IOS58 USB HID boot-protocol keyboard events into Lounge UI */
+		{
+			usbkey_event_t kev;
+			while (usbkey_pop(&kev)) {
+				online_ui_handle_key(ui, &kev, !is_demo);
+			}
+		}
+
+		if (!is_demo && ui->connected) {
+			if (ui->authenticated && ui->in_room && ++ui->poll_ticks >= 90) {
 				ui->poll_ticks = 0;
 				online_ui_poll_waiting_room(ui);
 			}
+			unsigned lounge_interval = (ui->tab == ONLINE_TAB_CHAT) ? 180u : 300u;
+			if (!online_ui_is_typing(ui) && ++ui->lounge_poll_ticks >= lounge_interval) {
+				ui->lounge_poll_ticks = 0;
+				online_ui_poll_lounge(ui);
+			}
 			if (++hb_ticks >= 1800) {
 				hb_ticks = 0;
-				online_client_heartbeat(&ui->client);
+				if (ui->authenticated) online_client_heartbeat(&ui->client);
+				online_ui_lounge_heartbeat(ui);
 			}
 		}
 
